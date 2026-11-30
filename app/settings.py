@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     survey_data_tab: str = "3. DATA"
     survey_credentials_path: str = "credentials_m29.json"
 
+    # Sổ lao động nữ có thai + sổ con nhỏ dưới 12 tháng (gộp theo mã nhân viên)
+    ldnt_sheet_id: str = ""
+    ldnt_con_sheet_id: str = ""
+    ldnt_credentials_path: str = "credentials_m29.json"
+
     # ---- Email nhắc HĐKP ----
     audit_reminder_enabled: bool = False
     audit_reminder_frequency: str = "daily"

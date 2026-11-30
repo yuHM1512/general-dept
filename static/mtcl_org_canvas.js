@@ -33,6 +33,16 @@
   try {
     gridVisible = localStorage.getItem('mtcl_grid_visible') === '1';
   } catch (_) { /* private mode / storage blocked — giữ mặc định tắt */ }
+  const ZOOM_MIN = 0.5;
+  const ZOOM_MAX = 1.5;
+  const ZOOM_STEP = 0.1;
+  let canvasZoom = 1;
+  try {
+    const savedZoom = Number(localStorage.getItem('mtcl_canvas_zoom'));
+    if (Number.isFinite(savedZoom) && savedZoom >= ZOOM_MIN && savedZoom <= ZOOM_MAX) {
+      canvasZoom = savedZoom;
+    }
+  } catch (_) { /* private mode / storage blocked — giữ mặc định 100% */ }
   let undoStack = [];
   let undoContextKey = null;
   const catalog = { employees: [], chuc_vu: [], vai_tro: [] };
@@ -174,7 +184,7 @@
       nameHtml = `<div class="dv-pos-person">${esc(node.name)}${code}</div>`;
     }
 
-    const roles = node.roles && node.roles.length ? node.roles : [{ chuc_vu: '', vai_tro: '' }];
+    const roles = (node.roles || []).filter((role) => role.chuc_vu || role.vai_tro);
     const roleBlocks = roles.map((role) => {
       const cvText = role.chuc_vu || '';
       const cvHtml = cvText ? `<p class="dv-role">${wrapLink(cvText, 'dv-role-text')}</p>` : '<p class="dv-role"></p>';
@@ -492,6 +502,11 @@
         <span class="material-symbols-outlined text-[16px]">${canvasLocked ? 'lock' : 'lock_open'}</span>${canvasLocked ? 'Đã khóa' : 'Khóa'}
       </button>
       <span class="dv-tool-hint" id="dv-tool-hint">${canvasLocked ? 'Sơ đồ đang bị khóa — nhấn Khóa để mở' : 'Thêm ô → kéo vị trí → nối mũi tên'}</span>
+      <div class="dv-zoom-controls" role="group" aria-label="Thu phóng sơ đồ">
+        <button type="button" class="dv-tool dv-zoom-btn" id="dv-zoom-out" data-action="zoom-out" title="Thu nhỏ sơ đồ" aria-label="Thu nhỏ sơ đồ">−</button>
+        <button type="button" class="dv-tool dv-zoom-value" id="dv-zoom-reset" data-action="zoom-reset" title="Đặt lại mức thu phóng 100%">${Math.round(canvasZoom * 100)}%</button>
+        <button type="button" class="dv-tool dv-zoom-btn" id="dv-zoom-in" data-action="zoom-in" title="Phóng to sơ đồ" aria-label="Phóng to sơ đồ">+</button>
+      </div>
       <div id="dv-style-picker-slot">${stylePickerHtml()}</div>
     </div>`;
   }
@@ -516,7 +531,7 @@
             <input id="dv-add-emp-code" class="dv-add-input" placeholder="VD: C0741">
           </div>
         </div>
-        <label>Chức vụ (tick chọn 1 hoặc nhiều)</label>
+        <label>Chức vụ (không bắt buộc, tick chọn 0 hoặc nhiều)</label>
         <input type="text" id="dv-add-cv-filter" class="dv-add-input" placeholder="Gõ để lọc danh sách..." autocomplete="off">
         <div class="dv-checklist" id="dv-add-cv-list"></div>
         <input id="dv-add-cv-new" class="dv-add-input" placeholder="Chức vụ mới (cách nhau bằng dấu phẩy nếu nhiều)">
@@ -802,12 +817,12 @@
   function nodeCenter(el, origin) {
     const box = el.getBoundingClientRect();
     return {
-      top: box.top - origin.top,
-      bottom: box.bottom - origin.top,
-      left: box.left - origin.left,
-      right: box.right - origin.left,
-      cx: box.left - origin.left + box.width / 2,
-      cy: box.top - origin.top + box.height / 2,
+      top: (box.top - origin.top) / canvasZoom,
+      bottom: (box.bottom - origin.top) / canvasZoom,
+      left: (box.left - origin.left) / canvasZoom,
+      right: (box.right - origin.left) / canvasZoom,
+      cx: (box.left - origin.left + box.width / 2) / canvasZoom,
+      cy: (box.top - origin.top + box.height / 2) / canvasZoom,
     };
   }
 
@@ -1345,10 +1360,6 @@
     const chucVuNames = splitNames(document.getElementById('dv-add-cv-new').value);
     const vaiTroIds = [...checked.vt];
     const vaiTroNames = splitNames(document.getElementById('dv-add-vt-new').value);
-    if (!chucVuIds.length && !chucVuNames.length) {
-      err.textContent = 'Chọn ít nhất 1 chức vụ (tick trong danh sách hoặc gõ thêm mới)';
-      return;
-    }
 
     const payload = {
       id_depart: chartState.idDepart,
@@ -1412,10 +1423,6 @@
     const chucVuNames = splitNames(document.getElementById('dv-add-cv-new').value);
     const vaiTroIds = [...checked.vt];
     const vaiTroNames = splitNames(document.getElementById('dv-add-vt-new').value);
-    if (!chucVuIds.length && !chucVuNames.length) {
-      err.textContent = 'Chọn ít nhất 1 chức vụ (tick trong danh sách hoặc gõ thêm mới)';
-      return;
-    }
 
     const idDepart = chartState.idDepart;
     const loai = chartState.loai;
@@ -1510,7 +1517,7 @@
 
     function chartPoint(clientX, clientY) {
       const box = chart.getBoundingClientRect();
-      return { x: clientX - box.left, y: clientY - box.top };
+      return { x: (clientX - box.left) / canvasZoom, y: (clientY - box.top) / canvasZoom };
     }
 
     chart.querySelectorAll('.dv-pos').forEach((el) => {
@@ -1554,8 +1561,8 @@
       });
       el.addEventListener('pointermove', (event) => {
         if (!drag || drag.el !== el) return;
-        const dx = event.clientX - drag.startX;
-        const dy = event.clientY - drag.startY;
+        const dx = (event.clientX - drag.startX) / canvasZoom;
+        const dy = (event.clientY - drag.startY) / canvasZoom;
         if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
         const nextLeft = Math.max(0, drag.left + dx);
         const nextTop = Math.max(0, drag.top + dy);
@@ -1866,6 +1873,18 @@
         }
         if (btn.dataset.action === 'toggle-grid') {
           toggleGrid();
+          return;
+        }
+        if (btn.dataset.action === 'zoom-out') {
+          setCanvasZoom(canvasZoom - ZOOM_STEP);
+          return;
+        }
+        if (btn.dataset.action === 'zoom-in') {
+          setCanvasZoom(canvasZoom + ZOOM_STEP);
+          return;
+        }
+        if (btn.dataset.action === 'zoom-reset') {
+          setCanvasZoom(1);
           return;
         }
         if (btn.dataset.action === 'undo') {
@@ -2418,7 +2437,9 @@
     const pan = document.getElementById('dv-pan');
     const chart = document.querySelector('#dv-body .dv-chart');
     if (!pan || !chart) return;
+    chart.style.zoom = String(canvasZoom);
     chart.classList.toggle('dv-grid-on', gridVisible);
+    updateZoomControls();
     updateUndoButton();
     bindStylePicker();
     bindLegendPanel();
@@ -2442,7 +2463,7 @@
         if (toolbar) {
           toolbar.querySelectorAll('.dv-tool').forEach((b) => {
             const act = b.dataset.action || '';
-            if (act === 'toggle-lock' || act === 'toggle-grid') return;
+            if (act === 'toggle-lock' || act === 'toggle-grid' || act === 'zoom-in' || act === 'zoom-out' || act === 'zoom-reset') return;
             b.disabled = true;
           });
         }
@@ -2460,6 +2481,36 @@
     if (chart) chart.classList.toggle('dv-grid-on', gridVisible);
     const btn = document.getElementById('dv-grid-btn');
     if (btn) btn.classList.toggle('active', gridVisible);
+  }
+
+  function updateZoomControls() {
+    const value = document.getElementById('dv-zoom-reset');
+    const zoomOut = document.getElementById('dv-zoom-out');
+    const zoomIn = document.getElementById('dv-zoom-in');
+    if (value) value.textContent = `${Math.round(canvasZoom * 100)}%`;
+    if (zoomOut) zoomOut.disabled = canvasZoom <= ZOOM_MIN;
+    if (zoomIn) zoomIn.disabled = canvasZoom >= ZOOM_MAX;
+  }
+
+  function setCanvasZoom(nextZoom) {
+    const pan = document.getElementById('dv-pan');
+    const chart = document.querySelector('#dv-body .dv-chart');
+    if (!pan || !chart) return;
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(nextZoom * 10) / 10));
+    if (next === canvasZoom) return;
+    const centerRatioX = pan.scrollWidth > 0 ? (pan.scrollLeft + pan.clientWidth / 2) / pan.scrollWidth : 0.5;
+    const centerRatioY = pan.scrollHeight > 0 ? (pan.scrollTop + pan.clientHeight / 2) / pan.scrollHeight : 0.5;
+    canvasZoom = next;
+    chart.style.zoom = String(canvasZoom);
+    try {
+      localStorage.setItem('mtcl_canvas_zoom', String(canvasZoom));
+    } catch (_) { /* private mode / storage blocked */ }
+    updateZoomControls();
+    drawLines();
+    requestAnimationFrame(() => {
+      pan.scrollLeft = Math.max(0, centerRatioX * pan.scrollWidth - pan.clientWidth / 2);
+      pan.scrollTop = Math.max(0, centerRatioY * pan.scrollHeight - pan.clientHeight / 2);
+    });
   }
 
   function toggleLock() {
@@ -2481,7 +2532,7 @@
       toolbar.querySelectorAll('.dv-tool').forEach((b) => {
         const act = b.dataset.action || '';
         const mode = b.dataset.mode || '';
-        if (act === 'toggle-lock' || act === 'toggle-grid') return;
+        if (act === 'toggle-lock' || act === 'toggle-grid' || act === 'zoom-in' || act === 'zoom-out' || act === 'zoom-reset') return;
         if (canvasLocked) {
           b.disabled = true;
         } else {
@@ -2492,6 +2543,7 @@
     // Toggle visual overlay
     const pan = document.querySelector('#dv-body .dv-pan');
     if (pan) pan.classList.toggle('dv-locked', canvasLocked);
+    updateZoomControls();
   }
 
   function pushUndo(undoFn) {

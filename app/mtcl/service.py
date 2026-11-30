@@ -122,6 +122,8 @@ def build_diagram(session: Session, nam: int) -> MtclDiagramResponse:
                 cscl=_clean(row.cscl),
                 mtcl=_clean(row.mtcl) or "Chưa có mục tiêu chất lượng",
                 note=_clean(row.note),
+                name_tgd=_clean(row.name_tgd),
+                name_ptgd=_clean(row.name_ptgd),
             )
         )
 
@@ -139,11 +141,14 @@ def build_diagram(session: Session, nam: int) -> MtclDiagramResponse:
                 mo_ta=_clean(dept.description if dept else ""),
                 content=_clean(row.content),
                 note=_clean(row.note),
+                link_mtcl=_clean(row.link_mtcl),
+                name_tp=_clean(row.name_tp),
                 has_to_chuc=id_depart in org_flags,
                 has_vai_tro=id_depart in role_flags,
             )
         )
 
+    first = companies[0] if companies else None
     return MtclDiagramResponse(
         nam=nam,
         years=list_years(session),
@@ -151,6 +156,8 @@ def build_diagram(session: Session, nam: int) -> MtclDiagramResponse:
         don_vi=don_vi,
         depart_columns=balance_depart_columns(don_vi, min(4, len(don_vi) or 1)),
         departments=list_departments(session),
+        name_tgd=_clean(first.name_tgd) if first else "",
+        name_ptgd=_clean(first.name_ptgd) if first else "",
         company_count=len(companies),
         depart_count=len(depart_rows),
     )
@@ -1132,7 +1139,7 @@ def create_org_node(session: Session, payload) -> dict:
             )
             session.add(emp)
 
-    # --- Chức vụ (sd_chuc_vu_vai_tro, id_loai_vai_tro=1) ---
+    # --- Chức vụ (không bắt buộc) ---
     cv_id = data.chuc_vu_id
     if cv_id:
         cv = session.get(SdChucVuVaiTro, cv_id)
@@ -1140,31 +1147,31 @@ def create_org_node(session: Session, payload) -> dict:
             raise ValueError("Không tìm thấy chức vụ")
     else:
         cv_name = _clean(data.chuc_vu_name)
-        if not cv_name:
-            raise ValueError("Chọn chức vụ hoặc nhập tên chức vụ mới")
-        existing_cv = session.exec(
-            select(SdChucVuVaiTro)
-            .where(
-                SdChucVuVaiTro.name == cv_name,
-                SdChucVuVaiTro.id_loai_vai_tro == LOAI_VAI_TRO_CHUC_VU,
-            )
-            .order_by(SdChucVuVaiTro.id)
-        ).first()
-        if existing_cv and existing_cv.id:
-            cv_id = int(existing_cv.id)
-        else:
-            cv_id = next_id(session, SdChucVuVaiTro)
-            session.add(
-                SdChucVuVaiTro(
-                    id=cv_id,
-                    name=cv_name,
-                    id_loai_vai_tro=LOAI_VAI_TRO_CHUC_VU,
-                    created_at=today,
-                    updated_at=today,
+        cv_id = None
+        if cv_name:
+            existing_cv = session.exec(
+                select(SdChucVuVaiTro)
+                .where(
+                    SdChucVuVaiTro.name == cv_name,
+                    SdChucVuVaiTro.id_loai_vai_tro == LOAI_VAI_TRO_CHUC_VU,
                 )
-            )
-            # next_id() dựa trên max(id) trong DB — flush để ô vai trò mới (cùng bảng) không trùng id.
-            session.flush()
+                .order_by(SdChucVuVaiTro.id)
+            ).first()
+            if existing_cv and existing_cv.id:
+                cv_id = int(existing_cv.id)
+            else:
+                cv_id = next_id(session, SdChucVuVaiTro)
+                session.add(
+                    SdChucVuVaiTro(
+                        id=cv_id,
+                        name=cv_name,
+                        id_loai_vai_tro=LOAI_VAI_TRO_CHUC_VU,
+                        created_at=today,
+                        updated_at=today,
+                    )
+                )
+                # next_id() dựa trên max(id) trong DB — flush để ô vai trò mới (cùng bảng) không trùng id.
+                session.flush()
 
     # --- Vai trò (tùy chọn, hiển thị dưới chức vụ; sd_chuc_vu_vai_tro, id_loai_vai_tro=2) ---
     vt_id = data.vai_tro_id
@@ -1217,21 +1224,34 @@ def create_org_node(session: Session, payload) -> dict:
         )
         session.add(so_do)
 
-    # Tránh trùng cùng chức vụ trên cùng loại sơ đồ
-    dup = session.exec(
-        select(SdSoDoDetail).where(
-            SdSoDoDetail.id_depart == data.id_depart,
-            SdSoDoDetail.id_loai_so_do == data.loai_so_do,
-            SdSoDoDetail.id_sd_so_do == so_do_id,
-            SdSoDoDetail.id_chuc_vu_vai_tro == cv_id,
-        )
-    ).first()
-    if dup:
-        raise ValueError("Ô này đã có trên sơ đồ (cùng người + chức vụ)")
+    existing_node = _details_for_node(session, data.id_depart, data.loai_so_do, so_do_id)
+    # Tránh trùng cùng chức vụ trên cùng loại sơ đồ. Không có chức vụ thì chỉ cần 1 dòng tên.
+    if cv_id:
+        dup = session.exec(
+            select(SdSoDoDetail).where(
+                SdSoDoDetail.id_depart == data.id_depart,
+                SdSoDoDetail.id_loai_so_do == data.loai_so_do,
+                SdSoDoDetail.id_sd_so_do == so_do_id,
+                SdSoDoDetail.id_chuc_vu_vai_tro == cv_id,
+            )
+        ).first()
+        if dup:
+            raise ValueError("Ô này đã có trên sơ đồ (cùng người + chức vụ)")
+    elif not vt_id and any(
+        not row.id_chuc_vu_vai_tro and not row.id_vai_tro for row in existing_node
+    ):
+        session.commit()
+        return {
+            "ok": True,
+            "node_id": so_do_id,
+            "detail_id": int(existing_node[0].id) if existing_node[0].id else None,
+            "so_do_id": so_do_id,
+            "chuc_vu_id": None,
+            "employee_id": emp_id,
+        }
 
     # 1 ô = 1 người: nếu người này đã có ô trên sơ đồ (chức vụ khác), thêm chức vụ/vai trò mới
     # vào ĐÚNG vị trí ô cũ thay vì tạo ô rời.
-    existing_node = _details_for_node(session, data.id_depart, data.loai_so_do, so_do_id)
     if existing_node:
         pos_x = existing_node[0].pos_x if existing_node[0].pos_x is not None else float(data.x)
         pos_y = existing_node[0].pos_y if existing_node[0].pos_y is not None else float(data.y)
@@ -1353,8 +1373,6 @@ def create_org_node_batch(session: Session, payload) -> dict:
     cv_ids = _resolve_or_create_cv_vt(
         session, data.chuc_vu_ids, data.chuc_vu_names, LOAI_VAI_TRO_CHUC_VU, "chức vụ"
     )
-    if not cv_ids:
-        raise ValueError("Chọn ít nhất 1 chức vụ")
     vt_ids = _resolve_or_create_cv_vt(
         session, data.vai_tro_ids, data.vai_tro_names, LOAI_VAI_TRO_VAI_TRO, "vai trò"
     )
@@ -1436,6 +1454,27 @@ def create_org_node_batch(session: Session, payload) -> dict:
         existing_vt_only.add(vt_id)
         detail_ids.append(detail_id)
 
+    if not detail_ids and not any(not row.id_chuc_vu_vai_tro and not row.id_vai_tro for row in existing_rows):
+        # Chỉ có tên: vẫn tạo một dòng để ô hiện trên sơ đồ.
+        detail_id = next_id(session, SdSoDoDetail)
+        session.add(
+            SdSoDoDetail(
+                id=detail_id,
+                id_depart=data.id_depart,
+                id_sd_so_do=so_do_id,
+                id_loai_so_do=data.loai_so_do,
+                id_chuc_vu_vai_tro=None,
+                id_vai_tro=None,
+                cap=int(data.cap),
+                pos_x=pos_x,
+                pos_y=pos_y,
+                created_at=today,
+                updated_at=today,
+            )
+        )
+        session.flush()
+        detail_ids.append(detail_id)
+
     session.commit()
     return {
         "ok": True,
@@ -1472,8 +1511,6 @@ def update_org_node(session: Session, payload) -> dict:
     cv_ids = _resolve_or_create_cv_vt(
         session, payload.chuc_vu_ids, payload.chuc_vu_names, LOAI_VAI_TRO_CHUC_VU, "chức vụ"
     )
-    if not cv_ids:
-        raise ValueError("Chọn ít nhất 1 chức vụ")
     vt_ids = _resolve_or_create_cv_vt(
         session, payload.vai_tro_ids, payload.vai_tro_names, LOAI_VAI_TRO_VAI_TRO, "vai trò"
     )
@@ -1521,6 +1558,23 @@ def update_org_node(session: Session, payload) -> dict:
                 id_loai_so_do=payload.loai_so_do,
                 id_chuc_vu_vai_tro=None,
                 id_vai_tro=vt_id,
+                **shared,
+                created_at=today,
+                updated_at=today,
+            )
+        )
+        session.flush()
+
+    if not cv_ids and not vt_ids:
+        detail_id = next_id(session, SdSoDoDetail)
+        session.add(
+            SdSoDoDetail(
+                id=detail_id,
+                id_depart=payload.id_depart,
+                id_sd_so_do=so_do_id,
+                id_loai_so_do=payload.loai_so_do,
+                id_chuc_vu_vai_tro=None,
+                id_vai_tro=None,
                 **shared,
                 created_at=today,
                 updated_at=today,
@@ -1646,6 +1700,8 @@ def build_depart_detail(session: Session, nam: int, id_depart: int) -> MtclDepar
         mtcl_id=int(mtcl.id) if mtcl and mtcl.id else None,
         content=_clean(mtcl.content if mtcl else ""),
         note=_clean(mtcl.note if mtcl else ""),
+        link_mtcl=_clean(mtcl.link_mtcl if mtcl else ""),
+        name_tp=_clean(mtcl.name_tp if mtcl else ""),
         so_do_to_chuc=_build_org_trees(session, id_depart, LOAI_SO_DO_TO_CHUC),
         so_do_vai_tro=_build_org_trees(session, id_depart, LOAI_SO_DO_VAI_TRO),
         arrows_to_chuc=list_org_arrows(session, id_depart, LOAI_SO_DO_TO_CHUC),
