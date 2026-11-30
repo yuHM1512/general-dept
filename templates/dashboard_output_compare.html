@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block title %}Đối chiếu sản lượng | {{ app_name }}{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  .oc-root {
+    --series-hl: #257de0;   /* Chuyền treo — categorical slot 1 */
+    --series-b8: #f47230;   /* Bravo8 — categorical slot 2 */
+    --st-good: #0aac23; --st-warning: #fbb315; --st-serious: #f18a59; --st-critical: #dc3c3d;
+    --div-mid: #efefef;
+  }
+  .kpi-card { background: var(--surface-container-lowest, #fff); border-radius: 0.75rem; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .kpi-label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-surface-variant, #414750); }
+  .kpi-value { font-family: 'Manrope', sans-serif; font-size: 34px; font-weight: 800; letter-spacing: -0.03em; margin-top: 10px; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+  .kpi-sub { font-size: 12px; color: var(--on-surface-variant, #414750); margin-top: 8px; font-weight: 500; }
+  .chart-card { background: var(--surface-container-lowest, #fff); border-radius: 0.75rem; padding: 28px; }
+  .chart-header-bar { background: var(--primary, #002c50); color: #fff; padding: 10px 18px; border-radius: 0.5rem; font-family: 'Manrope', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 0.01em; display: inline-block; }
+  .chart-header-sub { font-size: 12px; color: var(--on-surface-variant, #414750); margin-top: 6px; font-weight: 400; }
+  .tbl-header { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .st-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 6px; border-radius: 9999px; font-size: 11px; font-weight: 600; white-space: nowrap; background: #f3f4f5; color: #1a1c1d; }
+  .st-pill .material-symbols-outlined { font-size: 15px; }
+  .st-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; background: #f3f4f5; color: #414750; cursor: pointer; border: 1px solid transparent; }
+  .st-chip[aria-pressed="true"] { background: #d2e4ff; color: #00487f; border-color: #a1c9ff; }
+  .hm-table { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
+  .hm-table th { font-weight: 600; color: #414750; white-space: nowrap; padding: 2px 6px; }
+  .hm-cell { min-width: 46px; height: 30px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; cursor: default; }
+  .hm-one { background: repeating-linear-gradient(45deg, #fde3d6 0 4px, #fff 4px 8px); color: #93000a; }
+  .hm-none { background: #f8f9fa; color: #c1c7d0; }
+  #ocTip { position: fixed; z-index: 60; pointer-events: none; background: #1a1c1d; color: #fff; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); display: none; max-width: 320px; }
+  .sync-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: #f3f4f5; font-size: 12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section style="max-width:1320px; margin:0 auto;" class="space-y-7 oc-root">
+
+  <!-- Header -->
+  <div class="flex items-center gap-4">
+    <a href="/rcp/dashboard" class="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-surface-container-low transition-colors text-on-surface">
+      <span class="material-symbols-outlined text-xl">arrow_back</span>
+    </a>
+    <div>
+      <h1 class="text-lg font-bold text-on-surface font-headline" style="letter-spacing:-0.01em;">Đối chiếu sản lượng</h1>
+      <span class="text-xs font-medium text-on-surface-variant">Chuyền treo (MES) vs Bravo8 (cm_daily) · Xí nghiệp – Tổ – Ngày – Mã hàng</span>
+    </div>
+    <div class="flex-1"></div>
+    <span class="text-xs font-semibold tracking-widest uppercase text-on-surface-variant hidden sm:block">Phòng Tổng hợp</span>
+  </div>
+
+  <!-- Filters -->
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs font-medium text-on-surface-variant">Từ ngày</span>
+      <input type="date" id="fFrom" class="h-10 px-3 rounded-lg bg-surface-container-low border-0 text-sm focus:ring-2 focus:ring-primary/40">
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs font-medium text-on-surface-variant">Đến ngày</span>
+      <input type="date" id="fTo" class="h-10 px-3 rounded-lg bg-surface-container-low border-0 text-sm focus:ring-2 focus:ring-primary/40">
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs font-medium text-on-surface-variant">Xí nghiệp</span>
+      <select id="fUnit" class="h-10 px-3 rounded-lg bg-surface-container-low border-0 text-sm focus:ring-2 focus:ring-primary/40" style="min-width:110px">
+        <option value="">Tất cả</option>
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs font-medium text-on-surface-variant">Tổ</span>
+      <select id="fTeam" class="h-10 px-3 rounded-lg bg-surface-container-low border-0 text-sm focus:ring-2 focus:ring-primary/40" style="min-width:120px">
+        <option value="">Tất cả</option>
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5">
+      <span class="text-xs font-medium text-on-surface-variant">Ngưỡng lệch nhỏ (%)</span>
+      <input type="number" id="fTol" min="0" max="50" step="0.5" value="3" class="h-10 px-3 rounded-lg bg-surface-container-low border-0 text-sm focus:ring-2 focus:ring-primary/40" style="width:110px">
+    </label>
+    <button id="btnRefresh" class="h-10 px-4 rounded-lg text-sm font-semibold text-on-surface-variant hover:bg-surface-container-low transition-colors inline-flex items-center gap-1.5">
+      <span class="material-symbols-outlined text-base">refresh</span> Làm mới
+    </button>
+    <span id="loadStatus" class="text-xs text-on-surface-variant ml-auto"></span>
+  </div>
+
+  <!-- Sync status -->
+  <div class="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+    <span class="font-semibold uppercase tracking-wider">Dữ liệu chuyền treo:</span>
+    <span id="syncStatus">--</span>
+  </div>
+
+  <!-- KPI -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-5">
+    <div class="kpi-card">
+      <div class="flex items-center justify-between">
+        <div class="kpi-label">SL chuyền treo</div>
+        <span class="legend-dot" style="background:var(--series-hl)"></span>
+      </div>
+      <div id="kHl" class="kpi-value text-on-surface">--</div>
+      <div id="kHlSub" class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card">
+      <div class="flex items-center justify-between">
+        <div class="kpi-label">SL Bravo8</div>
+        <span class="legend-dot" style="background:var(--series-b8)"></span>
+      </div>
+      <div id="kB8" class="kpi-value text-on-surface">--</div>
+      <div id="kB8Sub" class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card">
+      <div class="flex items-center justify-between">
+        <div class="kpi-label">Chênh lệch (treo − B8)</div>
+        <span class="material-symbols-outlined text-primary" style="font-size:26px; opacity:.6;">difference</span>
+      </div>
+      <div id="kDiff" class="kpi-value text-on-surface">--</div>
+      <div id="kDiffSub" class="kpi-sub">chỉ tính dòng có ở cả 2 nguồn</div>
+    </div>
+    <div class="kpi-card">
+      <div class="flex items-center justify-between">
+        <div class="kpi-label">Dòng khớp</div>
+        <span class="material-symbols-outlined" style="font-size:26px; color:var(--st-good);">check_circle</span>
+      </div>
+      <div id="kMatch" class="kpi-value text-on-surface">--</div>
+      <div id="kMatchSub" class="kpi-sub"></div>
+    </div>
+  </div>
+
+  <!-- Daily chart -->
+  <div class="chart-card">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <span class="chart-header-bar">Sản lượng theo ngày</span>
+        <div class="chart-header-sub">Chỉ các dòng có ở cả 2 nguồn (dòng thiếu 1 nguồn xem ở heatmap/bảng) · <span id="chartScope"></span></div>
+      </div>
+      <div class="flex items-center gap-4 text-xs text-on-surface">
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:var(--series-hl)"></span>Chuyền treo</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:var(--series-b8)"></span>Bravo8</span>
+      </div>
+    </div>
+    <div style="height:260px;" class="mt-5"><canvas id="dailyChart" aria-label="Biểu đồ sản lượng theo ngày"></canvas></div>
+  </div>
+
+  <!-- Heatmap -->
+  <div class="chart-card">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <span class="chart-header-bar">Chênh lệch theo Tổ × Ngày</span>
+        <div class="chart-header-sub">% = (chuyền treo − Bravo8) / Bravo8, cộng mọi mã hàng của tổ trong ngày</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-xs text-on-surface">
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#257de0"></span>Treo thấp hơn</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:var(--div-mid); border:1px solid #d0d4d8"></span>Khớp</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#ec4647"></span>Treo cao hơn</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot hm-one" style="border:1px solid #f18a59"></span>Chỉ có 1 nguồn</span>
+      </div>
+    </div>
+    <div id="heatmap" class="overflow-x-auto mt-5"></div>
+  </div>
+
+  <!-- Detail table -->
+  <div class="chart-card !p-0 overflow-hidden">
+    <div class="px-7 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+      <span class="chart-header-bar">Chi tiết đối chiếu</span>
+      <div class="flex items-center gap-3">
+        <input id="tblSearch" type="search" placeholder="Tìm mã hàng / MONo…" class="h-8 px-3 rounded-lg bg-surface-container-low border-0 text-xs focus:ring-2 focus:ring-primary/40" style="width:200px">
+        <span id="tableCount" class="text-xs text-on-surface-variant" style="font-variant-numeric:tabular-nums;"></span>
+      </div>
+    </div>
+    <div id="statusChips" class="px-7 pb-4 flex flex-wrap gap-2"></div>
+    <div class="overflow-auto" style="max-height:560px;">
+      <table class="w-full text-sm">
+        <thead class="sticky top-0 bg-surface-container-low text-on-surface-variant">
+          <tr>
+            <th class="tbl-header text-left px-4 py-2.5">Ngày</th>
+            <th class="tbl-header text-left px-4 py-2.5">XN</th>
+            <th class="tbl-header text-left px-4 py-2.5">Tổ</th>
+            <th class="tbl-header text-left px-4 py-2.5">Mã hàng</th>
+            <th class="tbl-header text-left px-4 py-2.5">MONo (chuyền treo)</th>
+            <th class="tbl-header num px-4 py-2.5">Chuyền treo</th>
+            <th class="tbl-header num px-4 py-2.5">Bravo8</th>
+            <th class="tbl-header num px-4 py-2.5">Chênh lệch</th>
+            <th class="tbl-header num px-4 py-2.5">%</th>
+            <th class="tbl-header text-left px-4 py-2.5">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<div id="ocTip" role="tooltip"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const nf = new Intl.NumberFormat('vi-VN');
+  const fmt = (v) => (v === null || v === undefined) ? '–' : nf.format(v);
+  const fmtSigned = (v) => (v === null || v === undefined) ? '–' : (v > 0 ? '+' : '') + nf.format(v);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ddmm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+
+  const STATUS = {
+    match:   { label: 'Khớp',               icon: 'check_circle', color: 'var(--st-good)' },
+    minor:   { label: 'Lệch nhỏ',           icon: 'error',        color: 'var(--st-warning)' },
+    major:   { label: 'Lệch',               icon: 'cancel',       color: 'var(--st-critical)' },
+    only_b8: { label: 'Thiếu chuyền treo',  icon: 'cloud_off',    color: 'var(--st-serious)' },
+    only_hl: { label: 'Thiếu Bravo8',       icon: 'help',         color: 'var(--st-serious)' },
+  };
+  const STATUS_ORDER = ['major', 'only_b8', 'only_hl', 'minor', 'match'];
+
+  let data = null;
+  let chart = null;
+  const activeStatus = new Set();
+
+  function statusOf(r, tol) {
+    if (r.hl_qty === null) return 'only_b8';
+    if (r.b8_qty === null) return 'only_hl';
+    if (r.diff === 0) return 'match';
+    const pct = r.b8_qty ? Math.abs(r.diff) / r.b8_qty * 100 : Infinity;
+    return pct <= tol ? 'minor' : 'major';
+  }
+
+  function filteredRows() {
+    if (!data) return [];
+    const unit = $('fUnit').value, team = $('fTeam').value, tol = parseFloat($('fTol').value) || 0;
+    return data.rows
+      .filter((r) => (!unit || r.xi_nghiep === unit) && (!team || r.to === team))
+      .map((r) => ({ ...r, status: statusOf(r, tol) }));
+  }
+
+  // ---------- Tooltip ----------
+  const tip = $('ocTip');
+  function showTip(html, ev) {
+    tip.innerHTML = html; tip.style.display = 'block';
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    const y = Math.min(ev.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  const hideTip = () => { tip.style.display = 'none'; };
+
+  // ---------- Load ----------
+  async function load() {
+    $('loadStatus').textContent = 'Đang tải…';
+    const qs = new URLSearchParams();
+    if ($('fFrom').value) qs.set('date_from', $('fFrom').value);
+    if ($('fTo').value) qs.set('date_to', $('fTo').value);
+    try {
+      const res = await fetch('/api/output-compare?' + qs.toString());
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.detail || res.statusText);
+      data = body;
+      $('fFrom').value = data.date_from; $('fTo').value = data.date_to;
+      fillFilters();
+      renderSync();
+      render();
+      $('loadStatus').textContent = `${ddmm(data.date_from)} → ${ddmm(data.date_to)} · ${data.rows.length} dòng`;
+    } catch (e) {
+      $('loadStatus').textContent = 'Lỗi: ' + e.message;
+    }
+  }
+
+  function fillFilters() {
+    const unitSel = $('fUnit'), teamSel = $('fTeam');
+    const curU = unitSel.value, curT = teamSel.value;
+    const units = [...new Set(data.rows.map((r) => r.xi_nghiep))].sort();
+    unitSel.innerHTML = '<option value="">Tất cả</option>' + units.map((u) => `<option ${u === curU ? 'selected' : ''}>${esc(u)}</option>`).join('');
+    const teams = [...new Set(data.rows.filter((r) => !unitSel.value || r.xi_nghiep === unitSel.value).map((r) => r.to))]
+      .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    teamSel.innerHTML = '<option value="">Tất cả</option>' + teams.map((t) => `<option ${t === curT ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  }
+
+  function renderSync() {
+    if (!data.sync_status.length) {
+      $('syncStatus').innerHTML = '<span class="sync-badge"><span class="material-symbols-outlined" style="font-size:15px;color:var(--st-serious)">cloud_off</span>Chưa có xí nghiệp nào đẩy dữ liệu</span>';
+      return;
+    }
+    $('syncStatus').innerHTML = data.sync_status.map((s) => {
+      const t = s.synced_at ? new Date(s.synced_at) : null;
+      const ageH = t ? (Date.now() - t.getTime()) / 36e5 : Infinity;
+      const ok = ageH <= 3;
+      const when = t ? t.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '–';
+      return `<span class="sync-badge" title="Ngày SX mới nhất: ${esc(s.max_date || '–')}">
+        <span class="material-symbols-outlined" style="font-size:15px;color:${ok ? 'var(--st-good)' : 'var(--st-serious)'}">${ok ? 'cloud_done' : 'schedule'}</span>
+        <b>${esc(s.don_vi)}</b>&nbsp;(${esc(s.xi_nghiep)}) · ${when}${ok ? '' : ' · cũ'}</span>`;
+    }).join(' ');
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const rows = filteredRows();
+    renderKpi(rows);
+    renderChart(rows);
+    renderHeatmap(rows);
+    renderChips(rows);
+    renderTable(rows);
+  }
+
+  function renderKpi(rows) {
+    // So sánh trên dòng có ở cả 2 nguồn; dòng thiếu 1 nguồn báo riêng (không trộn vào tổng)
+    const both = rows.filter((r) => r.diff !== null);
+    const hl = both.reduce((s, r) => s + r.hl_qty, 0);
+    const b8 = both.reduce((s, r) => s + r.b8_qty, 0);
+    const onlyHl = rows.filter((r) => r.status === 'only_hl');
+    const onlyB8 = rows.filter((r) => r.status === 'only_b8');
+    const sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0);
+    $('kHl').textContent = fmt(hl);
+    $('kHlSub').textContent = onlyHl.length ? `+${fmt(sum(onlyHl, 'hl_qty'))} ở ${onlyHl.length} dòng thiếu Bravo8` : `${both.length} dòng đối chiếu`;
+    $('kB8').textContent = fmt(b8);
+    $('kB8Sub').textContent = onlyB8.length ? `+${fmt(sum(onlyB8, 'b8_qty'))} ở ${onlyB8.length} dòng thiếu chuyền treo` : `${both.length} dòng đối chiếu`;
+    const diff = hl - b8;
+    $('kDiff').textContent = fmtSigned(diff);
+    $('kDiffSub').textContent = b8 ? `${(diff / b8 * 100).toFixed(1)}% · trên ${both.length} dòng có ở cả 2 nguồn` : 'chưa có dòng nào ở cả 2 nguồn';
+    const match = rows.filter((r) => r.status === 'match' || r.status === 'minor').length;
+    $('kMatch').textContent = rows.length ? `${match}/${rows.length}` : '--';
+    const major = rows.filter((r) => r.status === 'major').length;
+    $('kMatchSub').textContent = `khớp + lệch nhỏ · ${major} lệch · ${onlyHl.length + onlyB8.length} thiếu 1 nguồn`;
+  }
+
+  function renderChart(allRows) {
+    const rows = allRows.filter((r) => r.diff !== null);
+    const days = [...new Set(rows.map((r) => r.ngay))].sort();
+    const hl = days.map((d) => rows.filter((r) => r.ngay === d).reduce((s, r) => s + (r.hl_qty || 0), 0));
+    const b8 = days.map((d) => rows.filter((r) => r.ngay === d).reduce((s, r) => s + (r.b8_qty || 0), 0));
+    const u = $('fUnit').value, t = $('fTeam').value;
+    $('chartScope').textContent = t || u || 'Tất cả xí nghiệp';
+    const ds = (label, values, color) => ({
+      label, data: values, backgroundColor: color, borderRadius: { topLeft: 4, topRight: 4 },
+      borderSkipped: 'bottom', maxBarThickness: 22, categoryPercentage: 0.7, barPercentage: 0.9,
+    });
+    const cfg = {
+      type: 'bar',
+      data: { labels: days.map(ddmm), datasets: [ds('Chuyền treo', hl, '#257de0'), ds('Bravo8', b8, '#f47230')] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (c) => ` ${c.dataset.label}: ${fmt(c.parsed.y)}`,
+              footer: (items) => {
+                const [a, b] = [items[0]?.parsed.y || 0, items[1]?.parsed.y || 0];
+                return `Chênh lệch: ${fmtSigned(a - b)}`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#414750', font: { size: 11 } } },
+          y: { beginAtZero: true, grid: { color: '#eef0f2' }, border: { display: false },
+               ticks: { color: '#727780', font: { size: 11 }, callback: (v) => nf.format(v) } },
+        },
+      },
+    };
+    if (chart) chart.destroy();
+    chart = new Chart($('dailyChart'), cfg);
+  }
+
+  const BLUE = ['#d6e6f9', '#a9cbf2', '#6ea7e8', '#257de0'];
+  const RED = ['#fbd9d9', '#f5a9a9', '#f07474', '#ec4647'];
+  function divColor(pct) {
+    if (Math.abs(pct) < 0.05) return ['var(--div-mid)', '#414750'];
+    const step = Math.min(3, Math.floor(Math.abs(pct) / 5));  // 0-5,5-10,10-15,>=15 %
+    const bg = (pct < 0 ? BLUE : RED)[step];
+    return [bg, step >= 3 ? '#fff' : '#1a1c1d'];
+  }
+
+  function renderHeatmap(rows) {
+    const el = $('heatmap');
+    if (!rows.length) { el.innerHTML = '<div class="text-sm text-on-surface-variant py-6 text-center">Không có dữ liệu.</div>'; return; }
+    const days = [...new Set(rows.map((r) => r.ngay))].sort();
+    const teams = [...new Set(rows.map((r) => r.to))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+    const cell = {};
+    rows.forEach((r) => {
+      const k = r.to + '|' + r.ngay;
+      const c = cell[k] || (cell[k] = { hl: 0, b8: 0, hasHl: false, hasB8: false, items: [] });
+      if (r.hl_qty !== null) { c.hl += r.hl_qty; c.hasHl = true; }
+      if (r.b8_qty !== null) { c.b8 += r.b8_qty; c.hasB8 = true; }
+      c.items.push(r);
+    });
+    let html = '<table class="hm-table"><thead><tr><th></th>' + days.map((d) => `<th>${ddmm(d)}</th>`).join('') + '</tr></thead><tbody>';
+    teams.forEach((t) => {
+      html += `<tr><th class="text-left">${esc(t)}</th>`;
+      days.forEach((d) => {
+        const c = cell[t + '|' + d];
+        if (!c) { html += '<td class="hm-cell hm-none">·</td>'; return; }
+        const key = esc(t + '|' + d);
+        if (!(c.hasHl && c.hasB8)) {
+          html += `<td class="hm-cell hm-one" data-k="${key}">${c.hasHl ? 'B8?' : 'Treo?'}</td>`;
+          return;
+        }
+        const pct = c.b8 ? (c.hl - c.b8) / c.b8 * 100 : 0;
+        const [bg, fg] = divColor(pct);
+        html += `<td class="hm-cell" data-k="${key}" style="background:${bg};color:${fg}">${pct > 0 ? '+' : ''}${pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}</td>`;
+      });
+      html += '</tr>';
+    });
+    el.innerHTML = html + '</tbody></table>';
+    el.querySelectorAll('td[data-k]').forEach((td) => {
+      const c = cell[td.dataset.k];
+      td.addEventListener('mousemove', (ev) => {
+        if (!c) return;
+        const [t, d] = td.dataset.k.split('|');
+        const lines = c.items.map((r) => `${esc(r.ma_hang)}: treo ${fmt(r.hl_qty)} · B8 ${fmt(r.b8_qty)}`).join('<br>');
+        showTip(`<b>${esc(t)}</b> · ${ddmm(d)}<br>Treo ${fmt(c.hasHl ? c.hl : null)} · Bravo8 ${fmt(c.hasB8 ? c.b8 : null)}<hr style="border-color:#444;margin:4px 0">${lines}`, ev);
+      });
+      td.addEventListener('mouseleave', hideTip);
+      td.style.cursor = 'pointer';
+      td.addEventListener('click', () => {
+        const [t, d] = td.dataset.k.split('|');
+        $('tblSearch').value = '';
+        $('fTeam').value = t; render();
+        const row = document.querySelector(`#tblBody tr[data-day="${d}"]`);
+        if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+    });
+  }
+
+  function renderChips(rows) {
+    const counts = {};
+    rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+    $('statusChips').innerHTML = STATUS_ORDER.map((k) => {
+      const s = STATUS[k];
+      return `<button class="st-chip" data-st="${k}" aria-pressed="${activeStatus.has(k)}">
+        <span class="material-symbols-outlined" style="font-size:16px;color:${s.color}">${s.icon}</span>${s.label}
+        <span style="font-variant-numeric:tabular-nums">${counts[k] || 0}</span></button>`;
+    }).join('');
+    $('statusChips').querySelectorAll('.st-chip').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.st;
+      activeStatus.has(k) ? activeStatus.delete(k) : activeStatus.add(k);
+      renderChips(filteredRows()); renderTable(filteredRows());
+    }));
+  }
+
+  function renderTable(rows) {
+    const q = $('tblSearch').value.trim().toLowerCase();
+    const list = rows
+      .filter((r) => !activeStatus.size || activeStatus.has(r.status))
+      .filter((r) => !q || [r.ma_hang, r.ma_hang_b8, ...r.monos].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => b.ngay.localeCompare(a.ngay) || a.to.localeCompare(b.to, 'vi', { numeric: true }));
+    $('tableCount').textContent = `${list.length} dòng`;
+    $('tblBody').innerHTML = list.map((r) => {
+      const s = STATUS[r.status];
+      const diffCls = r.diff ? (r.status === 'major' ? 'text-error font-semibold' : '') : 'text-on-surface-variant';
+      return `<tr class="border-t border-surface-container-high hover:bg-surface-container-low" data-day="${r.ngay}">
+        <td class="px-4 py-2 whitespace-nowrap">${ddmm(r.ngay)}/${r.ngay.slice(0, 4)}</td>
+        <td class="px-4 py-2">${esc(r.xi_nghiep)}</td>
+        <td class="px-4 py-2 whitespace-nowrap">${esc(r.to)}</td>
+        <td class="px-4 py-2 whitespace-nowrap" title="${esc(r.ma_hang_b8 || '')}">${esc(r.ma_hang)}</td>
+        <td class="px-4 py-2 text-xs text-on-surface-variant">${r.monos.map(esc).join('<br>') || '–'}</td>
+        <td class="px-4 py-2 num">${fmt(r.hl_qty)}</td>
+        <td class="px-4 py-2 num">${fmt(r.b8_qty)}</td>
+        <td class="px-4 py-2 num ${diffCls}">${fmtSigned(r.diff)}</td>
+        <td class="px-4 py-2 num ${diffCls}">${r.diff_pct === null ? '–' : (r.diff_pct > 0 ? '+' : '') + r.diff_pct + '%'}</td>
+        <td class="px-4 py-2"><span class="st-pill"><span class="material-symbols-outlined" style="color:${s.color}">${s.icon}</span>${s.label}</span></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="10" class="px-4 py-8 text-center text-on-surface-variant">Không có dòng nào.</td></tr>';
+  }
+
+  // ---------- Events ----------
+  $('btnRefresh').addEventListener('click', load);
+  $('fFrom').addEventListener('change', load);
+  $('fTo').addEventListener('change', load);
+  $('fUnit').addEventListener('change', () => { $('fTeam').value = ''; fillFilters(); render(); });
+  $('fTeam').addEventListener('change', render);
+  $('fTol').addEventListener('input', render);
+  $('tblSearch').addEventListener('input', () => renderTable(filteredRows()));
+  const initQs = new URLSearchParams(location.search);  // cho phép chia sẻ link ?date_from=&date_to=
+  if (initQs.get('date_from')) $('fFrom').value = initQs.get('date_from');
+  if (initQs.get('date_to')) $('fTo').value = initQs.get('date_to');
+  load();
+})();
+</script>
+{% endblock %}

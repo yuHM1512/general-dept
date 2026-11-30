@@ -11,6 +11,7 @@ import app.mtcl.models as _mtcl_models  # noqa: F401 – registers MTCL tables i
 import app.pccc.models as _pccc_models  # noqa: F401 – registers PCCC tables in SQLModel.metadata
 import app.ia_models as _ia_models  # noqa: F401 – registers IA tables in SQLModel.metadata
 import app.check_cong.models as _check_cong_models  # noqa: F401 – registers check_cong tables
+import app.output_compare.models as _output_compare_models  # noqa: F401 – registers rcp_hanging_output
 
 engine = create_engine(
     settings.database_url,

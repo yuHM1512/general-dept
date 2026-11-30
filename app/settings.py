@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     target_salary_vnd: int = 5_600_000
     wage_threshold: int = 220_000
     avg_salary_database_url: str | None = None
+
+    # ---- Đối chiếu sản lượng chuyền treo vs Bravo8 ----
+    # Key app chuyền treo các XN gửi kèm header X-API-Key khi đẩy sản lượng. Trống = tắt nhận.
+    hanging_output_api_key: str | None = None
+    # APP_UNIT của app chuyền treo -> xn_quydoi trong cm_daily
+    hanging_unit_map: str = "XN1-V1:U1,XN2:U2,XN3:U3"
     preview_max_rows: int = 20_000
     create_tables_on_startup: bool = False
     allow_local_ingest: bool = False
