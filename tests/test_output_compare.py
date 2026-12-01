@@ -5,7 +5,7 @@ from datetime import date
 
 from app.output_compare.export import build_export_workbook
 from app.output_compare.schemas import ExportRequest
-from app.output_compare.service import build_compare, parse_to_tokens, parse_unit_map
+from app.output_compare.service import build_compare, extract_style_code, parse_to_tokens, parse_unit_map
 
 D1, D2 = date(2026, 8, 10), date(2026, 8, 11)
 UNITS = parse_unit_map("XN1-V1:U1,XN2:U2,XN3:U3")
@@ -84,6 +84,29 @@ class OutputCompareTests(unittest.TestCase):
         by_style = {r["ma_hang"]: r for r in rows}
         self.assertEqual(by_style["360263"]["peer_styles"], ["360326"])
         self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
+    def test_extract_style_code(self):
+        self.assertEqual(extract_style_code("PL-26-360326-SS27"), "360326")
+        self.assertEqual(extract_style_code("TMBDES-351265"), "351265")
+        self.assertEqual(extract_style_code("352847AW26-T2+3"), "352847")
+        self.assertEqual(extract_style_code("", "PL-26-329242-SS27-01 - TỔ 1"), "329242")
+        self.assertIsNone(extract_style_code("ABC-12345"))
+        self.assertIsNone(extract_style_code("111111-222222"))  # 2 mã -> không đoán
+
+    def test_style_code_extracted_even_when_bravo8_has_other_style(self):
+        # Bravo8 cùng tổ/ngày chỉ có 360263; chuyền treo ghi "PL-26-360326-SS27" -> hiện mã 360326
+        rows = build_compare([hl("PL-26-360326-SS27-002", "PL-26-360326-SS27", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360263", 200)], UNITS)
+        by_style = {r["ma_hang"]: r for r in rows}
+        self.assertEqual(set(by_style), {"360326", "360263"})
+        self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
+    def test_bravo8_full_code_used_when_short_code_missing(self):
+        rows = build_compare([hl("#A", "351265", 3, D1, 50)],
+                             [{"xn_quydoi": "U2", "to": "3/2", "to_quy_doi": "U2 - L3", "ngay": D1,
+                               "ma_hang": "TMBDES-351265", "ma_hang_rut_gon": None, "san_luong": 50}], UNITS)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["diff"], 0)
 
 
 class OutputCompareExportTests(unittest.TestCase):
