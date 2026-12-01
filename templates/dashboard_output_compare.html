@@ -26,7 +26,7 @@
   .st-chip[aria-pressed="true"] { background: #d2e4ff; color: #00487f; border-color: #a1c9ff; }
   .hm-table { border-collapse: separate; border-spacing: 2px; font-size: 11px; }
   .hm-table th { font-weight: 600; color: #414750; white-space: nowrap; padding: 2px 6px; }
-  .hm-cell { min-width: 46px; height: 30px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; cursor: default; }
+  .hm-cell { min-width: 46px; height: 30px; padding: 0 6px; white-space: nowrap; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; cursor: default; }
   .hm-one { background: var(--st-serious); color: #1a1c1d; }
   .hm-none { background: #f8f9fa; color: #c1c7d0; }
   #ocTip { position: fixed; z-index: 60; pointer-events: none; background: #1a1c1d; color: #fff; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); display: none; max-width: 320px; }
@@ -190,7 +190,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <span class="chart-header-bar">Chênh lệch theo Tổ × Ngày</span>
-        <div class="chart-header-sub">Số trong ô = % chênh (chuyền treo − Bravo8) / Bravo8, cộng mọi mã hàng của tổ trong ngày</div>
+        <div class="chart-header-sub">Số trong ô = chênh lệch sản lượng (chuyền treo − Bravo8), cộng mọi mã hàng của tổ trong ngày · màu theo ngưỡng % · rê chuột xem %</div>
       </div>
       <div class="flex flex-wrap items-center gap-3 text-xs text-on-surface">
         <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#16a34a"></span><span class="material-symbols-outlined" style="font-size:15px;color:#16a34a">check_circle</span>Khớp (<span class="hmTol">lệch ≤ 3%</span>)</span>
@@ -846,7 +846,7 @@
         }
         const pct = c.b8 ? (c.hl - c.b8) / c.b8 * 100 : 0;
         const bg = Math.abs(pct) <= tol ? MATCH_COLOR : MISMATCH_COLOR;
-        html += `<td class="hm-cell" data-k="${key}" style="background:${bg};color:#fff">${pct > 0 ? '+' : ''}${pct.toFixed(Math.abs(pct) < 10 ? 1 : 0)}</td>`;
+        html += `<td class="hm-cell" data-k="${key}" style="background:${bg};color:#fff">${c.hl === c.b8 ? '0' : fmtSigned(c.hl - c.b8)}</td>`;
       });
       html += '</tr>';
     });
@@ -859,7 +859,8 @@
         const lines = c.items.map((r) => `${esc(r.ma_hang)}: treo ${fmt(r.hl_qty)} · B8 ${fmt(r.b8_qty)}`).join('<br>');
         const state = !c.hasHl ? 'Thiếu chuyền treo' : !c.hasB8 ? 'Thiếu Bravo8'
           : (c.b8 && Math.abs(c.hl - c.b8) / c.b8 * 100 <= tol ? 'Khớp' : 'Không khớp');
-        showTip(`<b>${esc(t)}</b> · ${ddmm(d)} · ${state}<br>Treo ${fmt(c.hasHl ? c.hl : null)} · Bravo8 ${fmt(c.hasB8 ? c.b8 : null)}<hr style="border-color:#444;margin:4px 0">${lines}`, ev);
+        showTip(`<b>${esc(t)}</b> · ${ddmm(d)} · ${state}<br>Treo ${fmt(c.hasHl ? c.hl : null)} · Bravo8 ${fmt(c.hasB8 ? c.b8 : null)}${
+          c.hasHl && c.hasB8 ? ` · chênh ${fmtSigned(c.hl - c.b8)}${c.b8 ? ` (${pctVi((c.hl - c.b8) / c.b8 * 100)})` : ''}` : ''}<hr style="border-color:#444;margin:4px 0">${lines}`, ev);
       });
       td.addEventListener('mouseleave', hideTip);
       td.style.cursor = 'pointer';
