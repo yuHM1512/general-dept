@@ -20,6 +20,7 @@ from sqlalchemy import exists
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import Session, select
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 
 from app.db import avg_salary_engine, create_db_and_tables, engine, get_session
@@ -208,6 +209,8 @@ async def _require_login(request: Request, call_next):
     return await call_next(request)
 
 
+# Nén HTML/JSON/CSS > 1 KB (API đối chiếu ~43 KB -> vài KB)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     SessionMiddleware,
     secret_key=settings.session_secret,

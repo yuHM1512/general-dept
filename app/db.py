@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from sqlalchemy import inspect, text
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -27,7 +29,24 @@ avg_salary_engine = create_engine(
 ) if _avg_salary_url != settings.database_url else engine
 
 
-def create_db_and_tables() -> None:
+_schema_lock = threading.Lock()
+_schema_ready = False
+
+
+def create_db_and_tables(force: bool = False) -> None:
+    """Migrate + seed idempotent. Chỉ chạy thật 1 lần / process (~0,3–0,5 s mỗi lần);
+    các route gọi lại hàm này sẽ trả về ngay. force=True để chạy lại."""
+    global _schema_ready
+    if _schema_ready and not force:
+        return
+    with _schema_lock:
+        if _schema_ready and not force:
+            return
+        _create_db_and_tables()
+        _schema_ready = True
+
+
+def _create_db_and_tables() -> None:
     _apply_rename_migrations()   # rename old table names → new names BEFORE create_all
     SQLModel.metadata.create_all(engine)
     _apply_light_migrations()
