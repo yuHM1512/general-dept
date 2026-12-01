@@ -82,20 +82,15 @@ def build_compare(
     """
     resolve = build_line_resolver(b8_rows)
 
-    hl: dict[tuple, dict] = {}
+    # 1. Gán XN / tổ cho dòng chuyền treo + tập tổ chạy chuyền treo
+    hl_resolved: list[tuple[dict, str, str, str]] = []
     hl_teams: set[tuple[str, str]] = set()
     for r in hl_rows:
         don_vi = (r.get("don_vi") or "").upper()
         xn = unit_map.get(don_vi, don_vi)
         to_qd = resolve(xn, r["ngay_sx"], r.get("line_no")) or f"{xn} - ?"
-        key = (xn, to_qd, r["ngay_sx"], normalize_style(r.get("style_no")))
-        item = hl.setdefault(key, {"qty": 0, "monos": [], "don_vi": don_vi, "style": r.get("style_no") or ""})
-        item["qty"] += int(r.get("qty") or 0)
-        mono = (r.get("mono") or "").strip()
-        if mono and mono not in item["monos"]:
-            item["monos"].append(mono)
+        hl_resolved.append((r, don_vi, xn, to_qd))
         hl_teams.add((xn, to_qd))
-
     for r in team_hint_rows or []:
         don_vi = (r.get("don_vi") or "").upper()
         xn = unit_map.get(don_vi, don_vi)
@@ -103,14 +98,34 @@ def build_compare(
         if to_qd:
             hl_teams.add((xn, to_qd))
 
+    # 2. Bravo8: SUM theo key, chỉ các tổ chạy chuyền treo
     b8: dict[tuple, dict] = {}
+    b8_styles: dict[tuple, set[str]] = defaultdict(set)
     for r in b8_rows:
         xn, to_qd = r.get("xn_quydoi"), r.get("to_quy_doi")
         if (xn, to_qd) not in hl_teams:
             continue  # tổ không chạy chuyền treo
-        key = (xn, to_qd, r["ngay"], normalize_style(r.get("ma_hang_rut_gon") or r.get("ma_hang")))
+        style_key = normalize_style(r.get("ma_hang_rut_gon") or r.get("ma_hang"))
+        key = (xn, to_qd, r["ngay"], style_key)
         item = b8.setdefault(key, {"qty": 0.0, "ma_hang": r.get("ma_hang") or "", "style": r.get("ma_hang_rut_gon") or ""})
         item["qty"] += float(r.get("san_luong") or 0)
+        b8_styles[(xn, to_qd, r["ngay"])].add(style_key)
+
+    # 3. Chuyền treo: SUM theo key; StyleNo nhập lệch (vd "PL-26-360326-SS27") được khớp
+    #    về mã Bravo8 cùng tổ/ngày nếu chứa đúng 1 mã đó
+    hl: dict[tuple, dict] = {}
+    for r, don_vi, xn, to_qd in hl_resolved:
+        raw_style = r.get("style_no") or ""
+        style_key = _match_style(normalize_style(raw_style), normalize_style(r.get("mono")),
+                                 b8_styles.get((xn, to_qd, r["ngay_sx"]), set()))
+        key = (xn, to_qd, r["ngay_sx"], style_key)
+        item = hl.setdefault(key, {"qty": 0, "monos": [], "don_vi": don_vi, "style": raw_style, "plan_styles": set()})
+        item["qty"] += int(r.get("qty") or 0)
+        mono = (r.get("mono") or "").strip()
+        if mono and mono not in item["monos"]:
+            item["monos"].append(mono)
+        if normalize_style(raw_style) != style_key:
+            item["plan_styles"].add(raw_style)
 
     rows = []
     for key in set(hl) | set(b8):
@@ -125,15 +140,47 @@ def build_compare(
             "to": to_qd,
             "ma_hang": (b["style"] if b else None) or (h["style"] if h else style_key),
             "ma_hang_b8": b["ma_hang"] if b else None,
+            # StyleNo trong kế hoạch chuyền treo khác mã Bravo8 nhưng đã tự khớp -> nên sửa kế hoạch
+            "style_ke_hoach": sorted(h["plan_styles"]) if h else [],
             "monos": h["monos"] if h else [],
             "don_vi": h["don_vi"] if h else None,
             "hl_qty": hl_qty,
             "b8_qty": b8_qty,
             "diff": diff,
             "diff_pct": round(diff / b8_qty * 100, 1) if diff is not None and b8_qty else None,
+            "peer_styles": [],
         })
+
+    # 4. Cùng tổ/ngày mà mỗi bên một mã (vd treo 360263, Bravo8 360326) -> "khác mã hàng"
+    by_team_day: dict[tuple, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_team_day[(row["xi_nghiep"], row["to"], row["ngay"])].append(row)
+    for group in by_team_day.values():
+        only_hl = [x for x in group if x["b8_qty"] is None]
+        only_b8 = [x for x in group if x["hl_qty"] is None]
+        if only_hl and only_b8:
+            for x in only_hl:
+                x["peer_styles"] = [y["ma_hang"] for y in only_b8]
+            for y in only_b8:
+                y["peer_styles"] = [x["ma_hang"] for x in only_hl]
+
     rows.sort(key=lambda r: (r["ngay"], r["xi_nghiep"], _to_sort_key(r["to"]), r["ma_hang"] or ""))
     return rows
+
+
+def _match_style(style_key: str, mono_key: str, b8_keys: set[str]) -> str:
+    """Khớp mã chuyền treo với mã Bravo8 cùng tổ/ngày.
+
+    Trùng khớp → giữ. Không trùng: nếu StyleNo (hoặc MONo) chứa đúng 1 mã Bravo8 (>= 5 ký tự)
+    → dùng mã đó. Còn lại giữ nguyên để hiện là chênh lệch.
+    """
+    if style_key in b8_keys or not b8_keys:
+        return style_key
+    for source in (style_key, mono_key):
+        hits = [k for k in b8_keys if len(k) >= 5 and k in source]
+        if len(hits) == 1:
+            return hits[0]
+    return style_key
 
 
 def _to_sort_key(to_qd: str) -> tuple:

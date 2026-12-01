@@ -202,18 +202,20 @@
     match:   { label: 'Khớp',               icon: 'check_circle', color: 'var(--st-good)' },
     minor:   { label: 'Lệch nhỏ',           icon: 'error',        color: 'var(--st-warning)' },
     major:   { label: 'Lệch',               icon: 'cancel',       color: 'var(--st-critical)' },
+    style:   { label: 'Khác mã hàng',       icon: 'swap_horiz',   color: 'var(--st-critical)' },
     only_b8: { label: 'Thiếu chuyền treo',  icon: 'cloud_off',    color: 'var(--st-serious)' },
     only_hl: { label: 'Thiếu Bravo8',       icon: 'help',         color: 'var(--st-serious)' },
   };
-  const STATUS_ORDER = ['major', 'only_b8', 'only_hl', 'minor', 'match'];
+  const STATUS_ORDER = ['major', 'style', 'only_b8', 'only_hl', 'minor', 'match'];
 
   let data = null;
   let chart = null;
   const activeStatus = new Set();
 
   function statusOf(r, tol) {
-    if (r.hl_qty === null) return 'only_b8';
-    if (r.b8_qty === null) return 'only_hl';
+    // Cùng tổ/ngày nhưng mỗi bên 1 mã hàng -> khác mã hàng (không phải thiếu dữ liệu)
+    if (r.hl_qty === null) return r.peer_styles.length ? 'style' : 'only_b8';
+    if (r.b8_qty === null) return r.peer_styles.length ? 'style' : 'only_hl';
     if (r.diff === 0) return 'match';
     const pct = r.b8_qty ? Math.abs(r.diff) / r.b8_qty * 100 : Infinity;
     return pct <= tol ? 'minor' : 'major';
@@ -299,20 +301,22 @@
     const both = rows.filter((r) => r.diff !== null);
     const hl = both.reduce((s, r) => s + r.hl_qty, 0);
     const b8 = both.reduce((s, r) => s + r.b8_qty, 0);
-    const onlyHl = rows.filter((r) => r.status === 'only_hl');
-    const onlyB8 = rows.filter((r) => r.status === 'only_b8');
+    const onlyHl = rows.filter((r) => r.b8_qty === null);
+    const onlyB8 = rows.filter((r) => r.hl_qty === null);
     const sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0);
     $('kHl').textContent = fmt(hl);
-    $('kHlSub').textContent = onlyHl.length ? `+${fmt(sum(onlyHl, 'hl_qty'))} ở ${onlyHl.length} dòng thiếu Bravo8` : `${both.length} dòng đối chiếu`;
+    $('kHlSub').textContent = onlyHl.length ? `+${fmt(sum(onlyHl, 'hl_qty'))} ở ${onlyHl.length} dòng không có ở Bravo8` : `${both.length} dòng đối chiếu`;
     $('kB8').textContent = fmt(b8);
-    $('kB8Sub').textContent = onlyB8.length ? `+${fmt(sum(onlyB8, 'b8_qty'))} ở ${onlyB8.length} dòng thiếu chuyền treo` : `${both.length} dòng đối chiếu`;
+    $('kB8Sub').textContent = onlyB8.length ? `+${fmt(sum(onlyB8, 'b8_qty'))} ở ${onlyB8.length} dòng không có ở chuyền treo` : `${both.length} dòng đối chiếu`;
     const diff = hl - b8;
     $('kDiff').textContent = fmtSigned(diff);
     $('kDiffSub').textContent = b8 ? `${(diff / b8 * 100).toFixed(1)}% · trên ${both.length} dòng có ở cả 2 nguồn` : 'chưa có dòng nào ở cả 2 nguồn';
     const match = rows.filter((r) => r.status === 'match' || r.status === 'minor').length;
     $('kMatch').textContent = rows.length ? `${match}/${rows.length}` : '--';
     const major = rows.filter((r) => r.status === 'major').length;
-    $('kMatchSub').textContent = `khớp + lệch nhỏ · ${major} lệch · ${onlyHl.length + onlyB8.length} thiếu 1 nguồn`;
+    const styleN = rows.filter((r) => r.status === 'style').length;
+    const missing = rows.filter((r) => r.status === 'only_b8' || r.status === 'only_hl').length;
+    $('kMatchSub').textContent = `khớp + lệch nhỏ · ${major} lệch · ${styleN} khác mã · ${missing} thiếu 1 nguồn`;
   }
 
   function renderChart(allRows) {
@@ -445,13 +449,15 @@
         <td class="px-4 py-2 whitespace-nowrap">${ddmm(r.ngay)}/${r.ngay.slice(0, 4)}</td>
         <td class="px-4 py-2">${esc(r.xi_nghiep)}</td>
         <td class="px-4 py-2 whitespace-nowrap">${esc(r.to)}</td>
-        <td class="px-4 py-2 whitespace-nowrap" title="${esc(r.ma_hang_b8 || '')}">${esc(r.ma_hang)}</td>
+        <td class="px-4 py-2 whitespace-nowrap" title="${esc(r.ma_hang_b8 || '')}">${esc(r.ma_hang)}${
+          r.style_ke_hoach.length ? `<div class="text-[11px]" style="color:#93000a" title="StyleNo trong kế hoạch chuyền treo khác mã Bravo8 — đã tự khớp, nên sửa lại kế hoạch">KH ghi: ${r.style_ke_hoach.map(esc).join(', ')}</div>` : ''}</td>
         <td class="px-4 py-2 text-xs text-on-surface-variant">${r.monos.map(esc).join('<br>') || '–'}</td>
         <td class="px-4 py-2 num">${fmt(r.hl_qty)}</td>
         <td class="px-4 py-2 num">${fmt(r.b8_qty)}</td>
         <td class="px-4 py-2 num ${diffCls}">${fmtSigned(r.diff)}</td>
         <td class="px-4 py-2 num ${diffCls}">${r.diff_pct === null ? '–' : (r.diff_pct > 0 ? '+' : '') + r.diff_pct + '%'}</td>
-        <td class="px-4 py-2"><span class="st-pill"><span class="material-symbols-outlined" style="color:${s.color}">${s.icon}</span>${s.label}</span></td>
+        <td class="px-4 py-2"><span class="st-pill"><span class="material-symbols-outlined" style="color:${s.color}">${s.icon}</span>${s.label}</span>${
+          r.status === 'style' ? `<div class="text-[11px] text-on-surface-variant mt-0.5">${r.hl_qty === null ? 'treo ghi' : 'B8 ghi'}: ${r.peer_styles.map(esc).join(', ')}</div>` : ''}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="10" class="px-4 py-8 text-center text-on-surface-variant">Không có dòng nào.</td></tr>';
   }

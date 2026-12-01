@@ -68,6 +68,21 @@ class OutputCompareTests(unittest.TestCase):
         )
         self.assertEqual([(r["to"], r["hl_qty"], r["b8_qty"]) for r in rows], [("U2 - L3", None, 165)])
 
+    def test_plan_style_containing_b8_code_is_matched(self):
+        # tPlanMaster.StyleNo nhập "PL-26-360326-SS27" thay vì "360326"
+        rows = build_compare([hl("PL-26-360326-SS27-002", "PL-26-360326-SS27", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360326", 200)], UNITS)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["ma_hang"], rows[0]["diff"]), ("360326", 0))
+        self.assertEqual(rows[0]["style_ke_hoach"], ["PL-26-360326-SS27"])
+
+    def test_different_style_same_team_day_is_flagged(self):
+        rows = build_compare([hl("PL-26-360263-SS27-001", "360263", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360326", 200)], UNITS)
+        by_style = {r["ma_hang"]: r for r in rows}
+        self.assertEqual(by_style["360263"]["peer_styles"], ["360326"])
+        self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
 
 if __name__ == "__main__":
     unittest.main()
