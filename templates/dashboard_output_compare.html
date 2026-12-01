@@ -127,8 +127,18 @@
     </div>
   </div>
 
+  <!-- Access denied (tài khoản không thuộc XN có chuyền treo) -->
+  <div id="deniedBox" class="chart-card items-start gap-4" style="display:none">
+    <span class="material-symbols-outlined" style="font-size:28px;color:var(--st-serious)">lock</span>
+    <div>
+      <div class="font-headline font-bold text-on-surface">Không có quyền xem</div>
+      <div id="deniedMsg" class="text-sm text-on-surface-variant mt-1"></div>
+    </div>
+  </div>
+
   <!-- Sync status -->
   <div class="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+    <span id="scopeBadge" class="sync-badge" style="display:none;background:#d2e4ff;color:#00487f;font-weight:600"></span>
     <span class="font-semibold uppercase tracking-wider">Dữ liệu chuyền treo:</span>
     <span id="syncStatus">--</span>
   </div>
@@ -478,12 +488,14 @@
     try {
       const res = await fetch('/api/output-compare?' + qs.toString());
       const body = await res.json();
+      if (res.status === 403) { showDenied(body.detail); return; }
       if (!res.ok) throw new Error(body.detail || res.statusText);
       data = body;
       data.rows.forEach((r, i) => { r.id = i; });
       focus = null;
       $('fFrom').value = data.date_from; $('fTo').value = data.date_to;
       fillFilters();
+      renderScope();
       renderSync();
       render();
       $('loadStatus').textContent = `${ddmm(data.date_from)} → ${ddmm(data.date_to)} · ${data.rows.length} dòng`;
@@ -492,10 +504,26 @@
     }
   }
 
+  // Phạm vi xem theo đơn vị của tài khoản (server đã lọc sẵn; đây chỉ để hiển thị)
+  function renderScope() {
+    const badge = $('scopeBadge');
+    if (!data.scope) { badge.style.display = 'none'; $('fUnit').disabled = false; return; }
+    badge.style.display = 'inline-flex';
+    badge.innerHTML = `<span class="material-symbols-outlined" style="font-size:15px">badge</span>Phạm vi: ${data.scope.map(esc).join(', ')} (theo tài khoản)`;
+    if (data.scope.length === 1) { $('fUnit').value = data.scope[0]; $('fUnit').disabled = true; }
+  }
+
+  function showDenied(msg) {
+    $('loadStatus').textContent = '';
+    $('deniedMsg').textContent = (msg || 'Tài khoản của bạn chưa được cấp quyền').replace(/\.?$/, '.') + ' Liên hệ Phòng Tổng hợp nếu cần cấp quyền.';
+    $('deniedBox').style.display = 'flex';
+    document.querySelectorAll('.oc-root > :not(:first-child):not(#deniedBox)').forEach((el) => { el.style.display = 'none'; });
+  }
+
   function fillFilters() {
     const unitSel = $('fUnit'), teamSel = $('fTeam');
     const curU = unitSel.value, curT = teamSel.value;
-    const units = [...new Set(data.rows.map((r) => r.xi_nghiep))].sort();
+    const units = [...new Set([...data.rows.map((r) => r.xi_nghiep), ...(data.scope || [])])].sort();
     unitSel.innerHTML = '<option value="">Tất cả</option>' + units.map((u) => `<option ${u === curU ? 'selected' : ''}>${esc(u)}</option>`).join('');
     const teams = [...new Set(data.rows.filter((r) => !unitSel.value || r.xi_nghiep === unitSel.value).map((r) => r.to))]
       .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));

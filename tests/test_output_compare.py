@@ -5,7 +5,9 @@ from datetime import date
 
 from app.output_compare.export import build_export_workbook
 from app.output_compare.schemas import ExportRequest
-from app.output_compare.service import build_compare, extract_style_code, parse_to_tokens, parse_unit_map
+from app.output_compare.service import (
+    build_compare, extract_style_code, parse_to_tokens, parse_unit_map, visible_units,
+)
 
 D1, D2 = date(2026, 8, 10), date(2026, 8, 11)
 UNITS = parse_unit_map("XN1-V1:U1,XN2:U2,XN3:U3")
@@ -107,6 +109,28 @@ class OutputCompareTests(unittest.TestCase):
                                "ma_hang": "TMBDES-351265", "ma_hang_rut_gon": None, "san_luong": 50}], UNITS)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["diff"], 0)
+
+
+class OutputCompareScopeTests(unittest.TestCase):
+    def scope(self, role="user", don_vi="", full="P.TH"):
+        return visible_units({"role": role, "don_vi": don_vi}, UNITS, full)
+
+    def test_admin_and_full_access_units_see_all(self):
+        self.assertIsNone(self.scope(role="admin", don_vi="XN2"))
+        self.assertIsNone(self.scope(role="Admin", don_vi="P.KTCN"))
+        self.assertIsNone(self.scope(don_vi="P.TH"))
+        self.assertIsNone(self.scope(don_vi="p.th ", full="P.TH, P.KTCN"))
+
+    def test_unit_user_sees_only_own_unit(self):
+        self.assertEqual(self.scope(don_vi="XN2"), {"U2"})
+        self.assertEqual(self.scope(don_vi="xn3"), {"U3"})
+        self.assertEqual(self.scope(don_vi="XN1-V1"), {"U1"})
+
+    def test_other_units_and_anonymous_see_nothing(self):
+        self.assertEqual(self.scope(don_vi="XNDT"), set())
+        self.assertEqual(self.scope(don_vi=""), set())
+        self.assertEqual(self.scope(don_vi="P.TH", full=""), set())
+        self.assertEqual(visible_units(None, UNITS, "P.TH"), set())
 
 
 class OutputCompareExportTests(unittest.TestCase):

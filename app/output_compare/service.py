@@ -30,6 +30,25 @@ def parse_unit_map(raw: str) -> dict[str, str]:
     return out
 
 
+def visible_units(user: dict | None, unit_map: dict[str, str], full_access_units: str) -> set[str] | None:
+    """Phạm vi XN (xn_quydoi) tài khoản được xem trong đối chiếu sản lượng.
+
+    None = mọi XN (admin hoặc đơn vị trong full_access_units). Tài khoản thuộc 1 XN có chuyền treo
+    (don_vi là key của unit_map, vd "XN2") chỉ thấy XN đó. Đơn vị khác -> tập rỗng (không được xem).
+    """
+    if not user:
+        return set()
+    if str(user.get("role") or "").strip().lower() == "admin":
+        return None
+    don_vi = str(user.get("don_vi") or "").strip().upper()
+    if not don_vi:
+        return set()
+    full = {u.strip().upper() for u in (full_access_units or "").split(",") if u.strip()}
+    if don_vi in full:
+        return None
+    return {unit_map[don_vi]} if don_vi in unit_map else set()
+
+
 def normalize_style(value: str | None) -> str:
     """'#352847 ' -> '352847'; bỏ '#', khoảng trắng, đưa về chữ hoa."""
     s = (value or "").strip().upper().lstrip("#").strip()

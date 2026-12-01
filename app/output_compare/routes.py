@@ -12,7 +12,7 @@ from app.db import avg_salary_engine, get_session
 from app.output_compare.export import build_export_workbook
 from app.output_compare.models import HangingOutputDaily
 from app.output_compare.schemas import ExportRequest
-from app.output_compare.service import build_compare, parse_unit_map
+from app.output_compare.service import build_compare, parse_unit_map, visible_units
 from app.settings import settings
 
 router = APIRouter(tags=["Output compare"])
@@ -28,6 +28,16 @@ def _require_push_key(request: Request) -> None:
     sent = request.headers.get("X-API-Key") or ""
     if not expected or not hmac.compare_digest(sent, expected):
         raise HTTPException(status_code=403, detail="API key không hợp lệ")
+
+
+def user_visible_units(request: Request) -> set[str] | None:
+    """XN tài khoản đang đăng nhập được xem; None = tất cả."""
+    try:
+        user = request.session.get("user")
+    except AssertionError:  # chưa có SessionMiddleware (test)
+        user = None
+    return visible_units(user, parse_unit_map(settings.hanging_unit_map),
+                         settings.output_compare_full_access_units)
 
 
 def _parse_date(value, field: str) -> date:
@@ -96,6 +106,7 @@ def _latest_b8_date() -> date | None:
 
 @router.get("/api/output-compare")
 def output_compare(
+    request: Request,
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
     session: Session = Depends(get_session),
@@ -110,6 +121,12 @@ def output_compare(
         raise HTTPException(status_code=422, detail=f"Tối đa {MAX_VIEW_DAYS} ngày")
 
     unit_map = parse_unit_map(settings.hanging_unit_map)
+    allowed = user_visible_units(request)
+    if allowed is not None and not allowed:
+        raise HTTPException(status_code=403, detail="Tài khoản của bạn chưa được cấp quyền xem đối chiếu sản lượng")
+
+    def _in_scope(don_vi: str) -> bool:
+        return allowed is None or unit_map.get(don_vi.upper(), don_vi) in allowed
 
     hint_from = date_from - timedelta(days=TEAM_HINT_DAYS)
     recent = [
@@ -121,6 +138,7 @@ def output_compare(
             )
         ).all()
     ]
+    recent = [r for r in recent if _in_scope(r["don_vi"])]
     hl_rows = [r for r in recent if r["ngay_sx"] >= date_from]
     # Gợi ý tổ: 1 dòng / (đơn vị, tổ) là đủ
     hints = list({(r["don_vi"], r["line_no"]): r for r in recent if r["ngay_sx"] < date_from}.values())
@@ -154,13 +172,14 @@ def output_compare(
     sync_status = [
         {"don_vi": d, "xi_nghiep": unit_map.get(d.upper(), d),
          "synced_at": (s.isoformat() + "Z") if s else None, "max_date": m.isoformat() if m else None}
-        for d, s, m in sorted(sync)
+        for d, s, m in sorted(sync) if _in_scope(d)
     ]
 
     return {
         "date_from": date_from.isoformat(),
         "date_to": date_to.isoformat(),
         "units": units,
+        "scope": sorted(allowed) if allowed is not None else None,
         "sync_status": sync_status,
         "rows": rows,
     }
