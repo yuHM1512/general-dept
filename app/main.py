@@ -43,6 +43,7 @@ from app.mtcl.routes import router as mtcl_router
 from app.pccc.routes import router as pccc_router
 from app.ldnt.routes import router as ldnt_router
 from app.check_cong.routes import router as check_cong_router
+from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
 from app.schemas import (
     IngestJobResponse,
     IngestJobStatus,
@@ -175,6 +176,9 @@ async def _require_login(request: Request, call_next):
 
     if path == "/health" or path.startswith("/static"):
         return await call_next(request)
+    # App chuyền treo các XN đẩy sản lượng — xác thực bằng X-API-Key trong route
+    if path == OUTPUT_PUSH_PATH and request.method == "POST":
+        return await call_next(request)
 
     needs_auth = (
         path == "/"
@@ -214,6 +218,7 @@ app.include_router(mtcl_router)
 app.include_router(pccc_router)
 app.include_router(ldnt_router)
 app.include_router(check_cong_router)
+app.include_router(output_compare_router)
 
 
 def _ensure_no_active_ingest(session: Session) -> None:
@@ -550,6 +555,21 @@ def dashboard_avg_salary_page(request: Request) -> HTMLResponse:
             "app_name": settings.app_name,
             "wage_threshold": settings.wage_threshold,
             "wage_threshold_fmt": _fmt_vnd(settings.wage_threshold),
+            "target_salary_vnd_fmt": _fmt_vnd(settings.target_salary_vnd),
+            "now_year": datetime.utcnow().year,
+            "active_nav": "rcp_dashboard",
+            "user": _current_user(request),
+        },
+    )
+
+
+@app.get("/rcp/dashboard/output-compare", response_class=HTMLResponse)
+def dashboard_output_compare_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        "dashboard_output_compare.html",
+        {
+            "request": request,
+            "app_name": settings.app_name,
             "target_salary_vnd_fmt": _fmt_vnd(settings.target_salary_vnd),
             "now_year": datetime.utcnow().year,
             "active_nav": "rcp_dashboard",

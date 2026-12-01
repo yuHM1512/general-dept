@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import unittest
+from datetime import date
+
+from app.output_compare.service import build_compare, parse_to_tokens, parse_unit_map
+
+D1, D2 = date(2026, 8, 10), date(2026, 8, 11)
+UNITS = parse_unit_map("XN1-V1:U1,XN2:U2,XN3:U3")
+
+
+def b8(to, to_qd, ngay, style, sl, xn="U2"):
+    return {"xn_quydoi": xn, "to": to, "to_quy_doi": to_qd, "ngay": ngay,
+            "ma_hang": f"TMBDES-{style}", "ma_hang_rut_gon": style, "san_luong": sl}
+
+
+def hl(mono, style, line, ngay, qty, don_vi="XN2"):
+    return {"don_vi": don_vi, "mono": mono, "style_no": style, "line_no": line, "ngay_sx": ngay, "qty": qty}
+
+
+class OutputCompareTests(unittest.TestCase):
+    def test_parse_to_tokens(self):
+        self.assertEqual(parse_to_tokens("4/2,7/2"), {"4", "7"})
+        self.assertEqual(parse_to_tokens("4/2+7/2"), {"4", "7"})
+        self.assertEqual(parse_to_tokens("1A/V2,1B/V2"), {"1A", "1B"})
+        self.assertEqual(parse_to_tokens("17/DT"), {"17"})
+
+    def test_sums_split_rows_and_keeps_two_styles_as_two_rows(self):
+        rows = build_compare(
+            [hl("#360263", "360263", 7, D1, 147), hl("#360326 - bản sao 1", "360326", 7, D1, 80)],
+            [b8("4/2+7/2", "U2 - L7", D1, "360263", 100), b8("4/2+7/2", "U2 - L7", D1, "360263", 20),
+             b8("4/2+7/2", "U2 - L7", D1, "360326", 110)],
+            UNITS,
+        )
+        by_style = {r["ma_hang"]: r for r in rows}
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(by_style["360263"]["b8_qty"], 120)
+        self.assertEqual(by_style["360263"]["diff"], 27)
+        self.assertEqual(by_style["360326"]["diff"], -30)
+
+    def test_merged_team_maps_by_line_number(self):
+        # Tổ ghép "4/2,7/2" -> U2 - L7; chuyền treo khai LineNo = 4
+        rows = build_compare([hl("#A", "111", 4, D1, 50)], [b8("4/2,7/2", "U2 - L7", D1, "111", 50)], UNITS)
+        self.assertEqual(rows[0]["to"], "U2 - L7")
+        self.assertEqual(rows[0]["diff"], 0)
+
+    def test_one_side_missing_and_non_hanging_teams_excluded(self):
+        rows = build_compare(
+            [hl("#352847", "352847", 3, D1, 168), hl("#352847", "352847", 3, D2, 156)],
+            [b8("3/2,5/2", "U2 - L3", D1, "352847", 165),
+             b8("6/2", "U2 - L6", D1, "339716", 525)],  # tổ 6 không chạy chuyền treo
+            UNITS,
+        )
+        self.assertEqual({r["to"] for r in rows}, {"U2 - L3"})
+        d2 = [r for r in rows if r["ngay"] == D2.isoformat()][0]
+        self.assertIsNone(d2["b8_qty"])
+        self.assertIsNone(d2["diff"])
+
+    def test_style_normalisation(self):
+        rows = build_compare([hl("#X", "#352847 ", 3, D1, 10)], [b8("3/2", "U2 - L3", D1, "352847", 10)], UNITS)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["diff"], 0)
+
+    def test_team_hint_keeps_team_when_unit_stopped_pushing(self):
+        rows = build_compare(
+            [], [b8("3/2,5/2", "U2 - L3", D2, "352847", 165), b8("6/2", "U2 - L6", D2, "339716", 525)],
+            UNITS, team_hint_rows=[hl("#352847", "352847", 3, D1, 168)],
+        )
+        self.assertEqual([(r["to"], r["hl_qty"], r["b8_qty"]) for r in rows], [("U2 - L3", None, 165)])
+
+    def test_plan_style_containing_b8_code_is_matched(self):
+        # tPlanMaster.StyleNo nhập "PL-26-360326-SS27" thay vì "360326"
+        rows = build_compare([hl("PL-26-360326-SS27-002", "PL-26-360326-SS27", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360326", 200)], UNITS)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["ma_hang"], rows[0]["diff"]), ("360326", 0))
+        self.assertEqual(rows[0]["style_ke_hoach"], ["PL-26-360326-SS27"])
+
+    def test_different_style_same_team_day_is_flagged(self):
+        rows = build_compare([hl("PL-26-360263-SS27-001", "360263", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360326", 200)], UNITS)
+        by_style = {r["ma_hang"]: r for r in rows}
+        self.assertEqual(by_style["360263"]["peer_styles"], ["360326"])
+        self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
+
+if __name__ == "__main__":
+    unittest.main()
