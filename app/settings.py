@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     hanging_output_api_key: str | None = None
     # APP_UNIT của app chuyền treo -> xn_quydoi trong cm_daily
     hanging_unit_map: str = "XN1-V1:U1,XN2:U2,XN3:U3"
+    # Đơn vị (general_employees.don_vi) được xem đối chiếu của mọi XN, ngoài role admin. CSV.
+    output_compare_full_access_units: str = "P.TH"
     preview_max_rows: int = 20_000
     create_tables_on_startup: bool = False
     allow_local_ingest: bool = False
