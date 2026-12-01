@@ -112,10 +112,6 @@
         <option value="">Tất cả</option>
       </select>
     </label>
-    <label class="flex flex-col gap-1.5">
-      <span class="flt-label">Ngưỡng lệch nhỏ (%)</span>
-      <input type="number" id="fTol" min="0" max="50" step="0.5" value="3" class="flt-input" style="width:110px">
-    </label>
     <button id="btnRefresh" class="flt-btn">
       <span class="material-symbols-outlined text-base">refresh</span> Làm mới
     </button>
@@ -188,7 +184,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-4 text-xs text-on-surface">
         <span class="inline-flex items-center gap-1.5"><svg width="22" height="10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" stroke="#FF8C00" stroke-width="2.5" stroke-dasharray="5 3"/></svg>Chuyền treo</span>
-        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#16a34a"></span><span class="material-symbols-outlined" style="font-size:15px;color:#16a34a">check_circle</span>Bravo8 khớp (<span id="chartTol">≤ 3%</span>)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#16a34a"></span><span class="material-symbols-outlined" style="font-size:15px;color:#16a34a">check_circle</span>Bravo8 khớp (chênh 0)</span>
         <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#b91c1c"></span><span class="material-symbols-outlined" style="font-size:15px;color:#b91c1c">cancel</span>Bravo8 không khớp</span>
       </div>
     </div>
@@ -200,10 +196,10 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <span class="chart-header-bar">Chênh lệch theo Tổ × Ngày</span>
-        <div class="chart-header-sub">Số trong ô = chênh lệch sản lượng (chuyền treo − Bravo8), cộng mọi mã hàng của tổ trong ngày · màu theo ngưỡng % · rê chuột xem %</div>
+        <div class="chart-header-sub">Số trong ô = chênh lệch sản lượng (chuyền treo − Bravo8), cộng mọi mã hàng của tổ trong ngày · xanh = khớp chính xác, đỏ = lệch · rê chuột xem %</div>
       </div>
       <div class="flex flex-wrap items-center gap-3 text-xs text-on-surface">
-        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#16a34a"></span><span class="material-symbols-outlined" style="font-size:15px;color:#16a34a">check_circle</span>Khớp (<span class="hmTol">lệch ≤ 3%</span>)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#16a34a"></span><span class="material-symbols-outlined" style="font-size:15px;color:#16a34a">check_circle</span>Khớp (chênh 0)</span>
         <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:#b91c1c"></span><span class="material-symbols-outlined" style="font-size:15px;color:#b91c1c">cancel</span>Không khớp</span>
         <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background:var(--st-serious)"></span><span class="material-symbols-outlined" style="font-size:15px;color:var(--st-serious)">cloud_off</span>Thiếu 1 nguồn (Treo? / B8?)</span>
       </div>
@@ -216,7 +212,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <span class="chart-header-bar">Phân bổ trạng thái theo tổ</span>
-        <div class="chart-header-sub">Số dòng đối chiếu (tổ × ngày × mã hàng): Khớp = khớp + lệch nhỏ, Không khớp = lệch + khác mã hàng · rê chuột xem chi tiết, click để lọc bảng</div>
+        <div class="chart-header-sub">Số dòng đối chiếu (tổ × ngày × mã hàng): Khớp = chênh lệch 0, Không khớp = lệch + khác mã hàng · rê chuột xem chi tiết, click để lọc bảng</div>
       </div>
       <div id="teamLegend" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-on-surface"></div>
     </div>
@@ -228,7 +224,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <span class="chart-header-bar">Cần xử lý</span>
-        <div class="chart-header-sub">Các dòng lệch vượt ngưỡng, khác mã hàng hoặc thiếu 1 nguồn, gom theo nguyên nhân · click 1 mục để lọc bảng chi tiết</div>
+        <div class="chart-header-sub">Các dòng lệch sản lượng, khác mã hàng hoặc thiếu 1 nguồn, gom theo nguyên nhân · click 1 mục để lọc bảng chi tiết</div>
       </div>
       <span id="actTotal" class="text-xs text-on-surface-variant" style="font-variant-numeric:tabular-nums;"></span>
     </div>
@@ -301,13 +297,12 @@
 
   const STATUS = {
     match:   { label: 'Khớp',               icon: 'check_circle', color: 'var(--st-good)' },
-    minor:   { label: 'Lệch nhỏ',           icon: 'error',        color: 'var(--st-warning)' },
     major:   { label: 'Lệch',               icon: 'cancel',       color: 'var(--st-critical)' },
     style:   { label: 'Khác mã hàng',       icon: 'swap_horiz',   color: 'var(--st-critical)' },
     only_b8: { label: 'Thiếu chuyền treo',  icon: 'cloud_off',    color: 'var(--st-serious)' },
     only_hl: { label: 'Thiếu Bravo8',       icon: 'help',         color: 'var(--st-serious)' },
   };
-  const STATUS_ORDER = ['major', 'style', 'only_b8', 'only_hl', 'minor', 'match'];
+  const STATUS_ORDER = ['major', 'style', 'only_b8', 'only_hl', 'match'];
 
   let data = null;
   let chart = null;
@@ -316,21 +311,20 @@
   let actions = null;        // kết quả buildActions() của lần render gần nhất
   let tableList = [];        // các dòng bảng đang hiển thị (để xuất file)
 
-  function statusOf(r, tol) {
+  // Khớp chỉ khi chênh lệch = 0 (không có ngưỡng dung sai)
+  function statusOf(r) {
     // Cùng tổ/ngày nhưng mỗi bên 1 mã hàng -> khác mã hàng (không phải thiếu dữ liệu)
     if (r.hl_qty === null) return r.peer_styles.length ? 'style' : 'only_b8';
     if (r.b8_qty === null) return r.peer_styles.length ? 'style' : 'only_hl';
-    if (r.diff === 0) return 'match';
-    const pct = r.b8_qty ? Math.abs(r.diff) / r.b8_qty * 100 : Infinity;
-    return pct <= tol ? 'minor' : 'major';
+    return r.diff === 0 ? 'match' : 'major';
   }
 
   function filteredRows() {
     if (!data) return [];
-    const unit = $('fUnit').value, team = $('fTeam').value, tol = parseFloat($('fTol').value) || 0;
+    const unit = $('fUnit').value, team = $('fTeam').value;
     return data.rows
       .filter((r) => (!unit || r.xi_nghiep === unit) && (!team || r.to === team))
-      .map((r) => ({ ...r, status: statusOf(r, tol) }));
+      .map((r) => ({ ...r, status: statusOf(r) }));
   }
 
   // ACTIONS-BEGIN — gom dòng cần xử lý theo nguyên nhân (hàm thuần, không đụng DOM)
@@ -435,7 +429,7 @@
       });
     });
 
-    // 4. Lệch một chiều (cùng dấu, vượt ngưỡng) nhiều ngày liên tiếp
+    // 4. Lệch một chiều (cùng dấu) nhiều ngày liên tiếp
     byTeamStyle(rows.filter((r) => r.status === 'major')).forEach((list) => {
       runs(list, (a, b) => Math.sign(a.diff) === Math.sign(b.diff)).filter((run) => run.length >= RUN_MIN_DAYS).forEach((run) => {
         const r0 = run[0], diff = run.reduce((s, r) => s + r.diff, 0), b8 = run.reduce((s, r) => s + r.b8_qty, 0);
@@ -565,8 +559,8 @@
   // ---------- Tóm tắt tự động ----------
   function renderSummary(rows) {
     const el = $('autoSummary');
-    const u = $('fUnit').value, t = $('fTeam').value, tol = parseFloat($('fTol').value) || 0;
-    $('sumScope').textContent = `${t || u || 'Tất cả xí nghiệp'} · ${ddmm(data.date_from)} → ${ddmm(data.date_to)} · ngưỡng ${tol.toLocaleString('vi-VN')}% · sinh từ dữ liệu đang lọc`;
+    const u = $('fUnit').value, t = $('fTeam').value;
+    $('sumScope').textContent = `${t || u || 'Tất cả xí nghiệp'} · ${ddmm(data.date_from)} → ${ddmm(data.date_to)} · khớp = chênh 0 · sinh từ dữ liệu đang lọc`;
     if (!rows.length) { el.innerHTML = '<li><span>Không có dữ liệu trong khoảng đã chọn.</span></li>'; return; }
     const B = (v) => `<b>${v}</b>`;
     const both = rows.filter((r) => r.diff !== null);
@@ -579,10 +573,10 @@
         + (hl === b8 ? 'hai nguồn khớp nhau.' : `chuyền treo ${hl > b8 ? 'cao' : 'thấp'} hơn ${B(fmt(Math.abs(hl - b8)))} sản phẩm (${B(pctVi((hl - b8) / b8 * 100))}).`)
       : 'Chưa có dòng nào có ở cả 2 nguồn để so sánh.');
 
-    const ok = cnt('match') + cnt('minor');
+    const ok = cnt('match');
     const missing = cnt('only_b8') + cnt('only_hl');
-    const bad = [[cnt('major'), 'lệch vượt ngưỡng'], [cnt('style'), 'khác mã hàng'], [missing, 'chỉ có ở 1 nguồn']].filter(([n]) => n);
-    out.push(`${B(ok + '/' + rows.length)} dòng khớp hoặc lệch nhỏ (≤ ${tol.toLocaleString('vi-VN')}%)`
+    const bad = [[cnt('major'), 'lệch sản lượng'], [cnt('style'), 'khác mã hàng'], [missing, 'chỉ có ở 1 nguồn']].filter(([n]) => n);
+    out.push(`${B(ok + '/' + rows.length)} dòng khớp chính xác`
       + (bad.length ? '; ' + bad.map(([n, l]) => `${B(n)} ${l}`).join(', ') + '.' : ', không có dòng lệch.'));
 
     // Tổ (hoặc ngày, khi đang lọc 1 tổ) lệch nhiều nhất theo chênh lệch ròng
@@ -596,7 +590,7 @@
     };
     if (new Set(both.map((r) => r.to)).size > 1) {
       const [team, a] = worst((r) => r.to);
-      if (a.hl !== a.b8) out.push(`Tổ lệch nhiều nhất: ${B(esc(team))}, chuyền treo ${a.hl > a.b8 ? 'cao' : 'thấp'} hơn ${B(fmt(Math.abs(a.hl - a.b8)))} (${B(pctVi((a.hl - a.b8) / a.b8 * 100))}), ${a.major}/${a.n} dòng vượt ngưỡng.`);
+      if (a.hl !== a.b8) out.push(`Tổ lệch nhiều nhất: ${B(esc(team))}, chuyền treo ${a.hl > a.b8 ? 'cao' : 'thấp'} hơn ${B(fmt(Math.abs(a.hl - a.b8)))} (${B(pctVi((a.hl - a.b8) / a.b8 * 100))}), ${a.major}/${a.n} dòng lệch.`);
     } else if (both.length) {
       const [day, a] = worst((r) => r.ngay);
       if (a.hl !== a.b8) out.push(`Ngày lệch nhiều nhất: ${B(ddmm(day))}, chênh ${B(fmtSigned(a.hl - a.b8))} (${B(pctVi((a.hl - a.b8) / a.b8 * 100))}).`);
@@ -618,9 +612,9 @@
   }
 
   // ---------- Phân bổ trạng thái theo tổ ----------
-  // 3 nhóm: Khớp (khớp + lệch nhỏ) / Không khớp (lệch + khác mã) / Thiếu 1 nguồn
+  // 3 nhóm: Khớp (chênh = 0) / Không khớp (lệch + khác mã) / Thiếu 1 nguồn
   const TEAM_BUCKETS = [
-    { key: 'ok',      label: 'Khớp',          icon: 'check_circle', color: '#16a34a', text: '#fff',    statuses: ['match', 'minor'] },
+    { key: 'ok',      label: 'Khớp',          icon: 'check_circle', color: '#16a34a', text: '#fff',    statuses: ['match'] },
     { key: 'bad',     label: 'Không khớp',    icon: 'cancel',       color: '#b91c1c', text: '#fff',    statuses: ['major', 'style'] },
     { key: 'missing', label: 'Thiếu 1 nguồn', icon: 'cloud_off',    color: 'var(--st-serious)', text: '#1a1c1d', statuses: ['only_b8', 'only_hl'] },
   ];
@@ -727,7 +721,7 @@
     }));
   }
   function filterNote() {
-    const parts = [`XN: ${$('fUnit').value || 'tất cả'}`, `Tổ: ${$('fTeam').value || 'tất cả'}`, `Ngưỡng lệch nhỏ: ${$('fTol').value}%`];
+    const parts = [`XN: ${$('fUnit').value || 'tất cả'}`, `Tổ: ${$('fTeam').value || 'tất cả'}`];
     if (activeStatus.size) parts.push('Trạng thái: ' + [...activeStatus].map((k) => STATUS[k].label).join(', '));
     if ($('tblSearch').value.trim()) parts.push(`Tìm: ${$('tblSearch').value.trim()}`);
     if (focus) parts.push(`Mục: ${focus.label}`);
@@ -780,26 +774,24 @@
     const diff = hl - b8;
     $('kDiff').textContent = fmtSigned(diff);
     $('kDiffSub').textContent = b8 ? `${(diff / b8 * 100).toFixed(1)}% · trên ${both.length} dòng có ở cả 2 nguồn` : 'chưa có dòng nào ở cả 2 nguồn';
-    const match = rows.filter((r) => r.status === 'match' || r.status === 'minor').length;
+    const match = rows.filter((r) => r.status === 'match').length;
     $('kMatch').textContent = rows.length ? (match / rows.length * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%' : '--';
     const major = rows.filter((r) => r.status === 'major').length;
     const styleN = rows.filter((r) => r.status === 'style').length;
     const missing = rows.filter((r) => r.status === 'only_b8' || r.status === 'only_hl').length;
-    $('kMatchSub').textContent = `${match}/${rows.length} dòng khớp hoặc lệch nhỏ · ${major} lệch · ${styleN} khác mã · ${missing} thiếu 1 nguồn`;
+    $('kMatchSub').textContent = `${match}/${rows.length} dòng khớp chính xác · ${major} lệch · ${styleN} khác mã · ${missing} thiếu 1 nguồn`;
   }
 
-  // Cột = Bravo8 (xanh khớp / đỏ không khớp so với ngưỡng), đường nét đứt = chuyền treo
+  // Cột = Bravo8 (xanh = khớp chính xác / đỏ = lệch), đường nét đứt = chuyền treo
   const MATCH_COLOR = '#16a34a', MISMATCH_COLOR = '#b91c1c', HL_LINE_COLOR = '#FF8C00';
   function renderChart(allRows) {
     const rows = allRows.filter((r) => r.diff !== null);
     const days = [...new Set(rows.map((r) => r.ngay))].sort();
     const hl = days.map((d) => rows.filter((r) => r.ngay === d).reduce((s, r) => s + (r.hl_qty || 0), 0));
     const b8 = days.map((d) => rows.filter((r) => r.ngay === d).reduce((s, r) => s + (r.b8_qty || 0), 0));
-    const tol = parseFloat($('fTol').value) || 0;
-    const ok = days.map((_, i) => b8[i] ? Math.abs(hl[i] - b8[i]) / b8[i] * 100 <= tol : hl[i] === 0);
+    const ok = days.map((_, i) => hl[i] === b8[i]);
     const u = $('fUnit').value, t = $('fTeam').value;
     $('chartScope').textContent = t || u || 'Tất cả xí nghiệp';
-    $('chartTol').textContent = `lệch ≤ ${tol.toLocaleString('vi-VN')}%`;
     const cfg = {
       type: 'bar',
       data: {
@@ -851,8 +843,6 @@
     if (!rows.length) { el.innerHTML = '<div class="text-sm text-on-surface-variant py-6 text-center">Không có dữ liệu.</div>'; return; }
     const days = [...new Set(rows.map((r) => r.ngay))].sort();
     const teams = [...new Set(rows.map((r) => r.to))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-    const tol = parseFloat($('fTol').value) || 0;
-    document.querySelectorAll('.hmTol').forEach((x) => { x.textContent = `lệch ≤ ${tol.toLocaleString('vi-VN')}%`; });
     const cell = {};
     rows.forEach((r) => {
       const k = r.to + '|' + r.ngay;
@@ -872,8 +862,7 @@
           html += `<td class="hm-cell hm-one" data-k="${key}">${c.hasHl ? 'B8?' : 'Treo?'}</td>`;
           return;
         }
-        const pct = c.b8 ? (c.hl - c.b8) / c.b8 * 100 : 0;
-        const bg = Math.abs(pct) <= tol ? MATCH_COLOR : MISMATCH_COLOR;
+        const bg = c.hl === c.b8 ? MATCH_COLOR : MISMATCH_COLOR;
         html += `<td class="hm-cell" data-k="${key}" style="background:${bg};color:#fff">${c.hl === c.b8 ? '0' : fmtSigned(c.hl - c.b8)}</td>`;
       });
       html += '</tr>';
@@ -886,7 +875,7 @@
         const [t, d] = td.dataset.k.split('|');
         const lines = c.items.map((r) => `${esc(r.ma_hang)}: treo ${fmt(r.hl_qty)} · B8 ${fmt(r.b8_qty)}`).join('<br>');
         const state = !c.hasHl ? 'Thiếu chuyền treo' : !c.hasB8 ? 'Thiếu Bravo8'
-          : (c.b8 && Math.abs(c.hl - c.b8) / c.b8 * 100 <= tol ? 'Khớp' : 'Không khớp');
+          : (c.hl === c.b8 ? 'Khớp' : 'Không khớp');
         showTip(`<b>${esc(t)}</b> · ${ddmm(d)} · ${state}<br>Treo ${fmt(c.hasHl ? c.hl : null)} · Bravo8 ${fmt(c.hasB8 ? c.b8 : null)}${
           c.hasHl && c.hasB8 ? ` · chênh ${fmtSigned(c.hl - c.b8)}${c.b8 ? ` (${pctVi((c.hl - c.b8) / c.b8 * 100)})` : ''}` : ''}<hr style="border-color:#444;margin:4px 0">${lines}`, ev);
       });
@@ -960,7 +949,6 @@
   $('fTo').addEventListener('change', load);
   $('fUnit').addEventListener('change', () => { $('fTeam').value = ''; fillFilters(); render(); });
   $('fTeam').addEventListener('change', render);
-  $('fTol').addEventListener('input', render);
   $('tblSearch').addEventListener('input', () => renderTable(filteredRows()));
   $('btnCsv').addEventListener('click', exportCsv);
   const sumModal = $('summaryModal');
@@ -979,7 +967,6 @@
   function markActiveFilters() {
     $('fUnit').classList.toggle('is-active', !!$('fUnit').value);
     $('fTeam').classList.toggle('is-active', !!$('fTeam').value);
-    $('fTol').classList.toggle('is-active', parseFloat($('fTol').value) !== 3);
   }
   $('btnXlsx').addEventListener('click', exportXlsx);
   const initQs = new URLSearchParams(location.search);  // cho phép chia sẻ link ?date_from=&date_to=
