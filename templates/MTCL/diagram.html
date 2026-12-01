@@ -58,63 +58,73 @@ tailwind.config = {
   .org{width:100%;display:flex;flex-direction:column;align-items:center}
   .org-company{
     width:100%;
-    background:#fff;
-    border-radius:0.75rem;
+    background:#f7f9fc;
+    border:1px solid rgba(0,44,80,.10);
+    border-radius:1rem;
     overflow:hidden;
-    box-shadow:0 12px 28px rgba(0,44,80,.12);
+    box-shadow:0 14px 34px rgba(0,44,80,.10);
   }
-  .org-name{
-    width:100%;
-    text-align:center;
-    background:linear-gradient(135deg,#002c50,#005A9C);
-    color:#fff;
-    border-radius:0.75rem;
-    padding:14px 18px;
-    box-shadow:0 12px 28px rgba(0,44,80,.22);
+  .org-company-head{
+    width:100%;display:flex;align-items:center;justify-content:space-between;gap:18px;
+    padding:18px 20px;background:linear-gradient(120deg,#fff 0%,#eef5fb 100%);
+    border-bottom:1px solid rgba(0,90,156,.12);
   }
-  .org-company > .org-name{
-    border-radius:0;
-    box-shadow:none;
+  .org-company-identity{display:flex;align-items:center;gap:12px;min-width:0}
+  .org-company-icon{
+    width:44px;height:44px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+    color:#fff;background:linear-gradient(135deg,#005A9C,#002c50);border-radius:0.75rem;
+    box-shadow:0 8px 18px rgba(0,90,156,.20);
   }
-  .org-name .org-name-label{
-    margin:0 0 4px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
-    color:rgba(255,255,255,.68);font-family:Inter,sans-serif;
+  .org-company-eyebrow{
+    margin:0 0 3px;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#66717d;
   }
-  .org-name h3{
-    margin:0;font-family:Manrope,sans-serif;font-weight:800;font-size:17px;
-    letter-spacing:.04em;text-transform:uppercase;line-height:1.3;
+  .org-company-head h3{
+    margin:0;font-family:Manrope,sans-serif;font-weight:800;font-size:18px;line-height:1.3;color:#002c50;
   }
-  .org-name .org-year{
-    display:inline-block;margin-top:8px;font-size:11px;font-weight:700;letter-spacing:.1em;
-    text-transform:uppercase;color:#fff;background:rgba(255,255,255,.16);
-    padding:3px 12px;border-radius:0.75rem;
+  .org-year{
+    display:inline-flex;align-items:center;gap:6px;flex-shrink:0;padding:7px 12px;
+    font-size:11px;font-weight:800;color:#005A9C;background:#e5f1fb;border:1px solid rgba(0,90,156,.14);
+    border-radius:999px;
   }
+  .org-company-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  .org-company-toggle{
+    display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border:1px solid rgba(0,44,80,.14);
+    border-radius:999px;background:#fff;color:#002c50;font-size:11px;font-weight:800;cursor:pointer;
+    text-decoration:none;transition:background .15s,border-color .15s,color .15s;
+  }
+  .org-company-toggle:hover{background:#eaf2f8;border-color:rgba(0,90,156,.3);color:#005A9C}
+  .org-company-toggle .material-symbols-outlined{font-size:17px;transition:transform .18s ease}
+  .org-company-toggle[aria-expanded="true"] .material-symbols-outlined{transform:rotate(180deg)}
 
-  .org-split{width:100%;display:grid;grid-template-columns:1fr;gap:10px;padding:12px 14px 14px}
+  .org-split{width:100%;display:grid;grid-template-columns:1fr;gap:14px;padding:16px}
   @media (min-width:768px){
-    .org-split{grid-template-columns:1fr 1fr;gap:12px}
+    .org-split{grid-template-columns:1fr 1fr;gap:16px}
   }
   .org-pane{
-    background:#F9F9FA;border-radius:0.75rem;padding:14px 16px;
-    border-top:3px solid transparent;
+    background:#fff;border-radius:0.875rem;padding:18px;
+    border:1px solid rgba(0,44,80,.09);border-left:4px solid transparent;
+    box-shadow:0 5px 16px rgba(0,44,80,.05);
   }
+  .org-pane-head{display:flex;align-items:center;gap:10px}
+  .org-pane-icon{
+    width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:0.625rem;
+  }
+  .org-pane-label{display:block;margin-bottom:2px;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#727780}
   .org-pane h4{
-    margin:0;
-    display:flex;
-    align-items:center;
-    gap:6px;
-    /* font-size:10px; */
-    font-weight:700;
-    letter-spacing:.14em;
-    text-transform:uppercase;
-    font-family:Inter,sans-serif;
+    margin:0;font-family:Manrope,sans-serif;font-size:15px;line-height:1.3;font-weight:800;
   }
-  .org-pane.cscl{border-top-color:#005A9C;background:#eef5fb}
+  .org-pane.cscl{border-left-color:#0875b9}
+  .org-pane.cscl .org-pane-icon{color:#0875b9;background:#e9f4fb}
   .org-pane.cscl h4{color:#005A9C}
-  .org-pane.mtcl{border-top-color:#1b6d24;background:#eef6ef}
+  .org-pane.mtcl{border-left-color:#2d7d46}
+  .org-pane.mtcl .org-pane-icon{color:#2d7d46;background:#edf7f0}
   .org-pane.mtcl h4{color:#1b6d24}
   .org-pane p{
-    margin:8px 0 0;font-size:13px;line-height:1.55;font-weight:500;color:#1A1C1D;white-space:pre-wrap;
+    margin:14px 0 0;font-size:13px;line-height:1.65;font-weight:500;color:#27313a;white-space:pre-wrap;
+  }
+  @media (max-width:767px){
+    .org-company-head{align-items:flex-start;flex-direction:column}
+    .org-company-actions{width:100%;justify-content:space-between}
   }
 
   .org-joint{width:100%;height:48px;position:relative}
@@ -123,9 +133,28 @@ tailwind.config = {
     background:var(--org-line);transform:translateX(-50%);
   }
 
+  /* ---------- Leadership column (TGĐ → PTGĐ) ---------- */
+  .org-leaders{
+    width:100%;display:flex;flex-direction:column;align-items:center;gap:0;
+  }
+  .org-leader-box{
+    background:#fff;border:2px solid #002c50;border-radius:0.75rem;
+    text-align:center;padding:14px 24px;min-width:220px;max-width:340px;
+    box-shadow:0 8px 20px rgba(0,44,80,.08);position:relative;z-index:2;
+  }
+  .org-leader-box h4{
+    margin:0;font-family:Manrope,sans-serif;font-weight:800;font-size:15px;color:#002c50;line-height:1.3;
+  }
+  .org-leader-box p{
+    margin:4px 0 0;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#42474f;
+  }
+  .org-leader-joint{
+    width:var(--org-line-w);height:36px;background:var(--org-line);flex-shrink:0;
+  }
+
   .org-leaves{
     --cols:4;
-    --gap:20px;
+    --gap:16px;
     --rail:48px;
     width:100%;
     display:grid;
@@ -135,6 +164,12 @@ tailwind.config = {
     position:relative;
     padding-top:var(--rail);
     align-items:stretch;
+  }
+  .org-leaves-grid{width:100%;padding:0 2px 12px}
+  .org-leaves + .org-leaves{margin-top:48px}
+  .org-leaves:not(:last-child)::after{
+    content:'';position:absolute;left:50%;top:0;height:calc(100% + 48px);
+    width:var(--org-line-w);background:var(--org-line);transform:translateX(-50%);z-index:0;
   }
   .org-leaves::before{
     content:'';
@@ -152,9 +187,12 @@ tailwind.config = {
     display:flex;flex-direction:column;
     background:#fff;
     border-radius:0.75rem;
-    box-shadow:0 8px 20px rgba(0,44,80,.06);
+    border:1px solid rgba(0,44,80,.1);
+    box-shadow:0 8px 20px rgba(0,44,80,.08);
     cursor:pointer;
-    transition:transform .15s ease, box-shadow .15s ease;
+    overflow:visible;
+    transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+    z-index:1;
   }
   .org-card::before{
     content:'';
@@ -166,32 +204,55 @@ tailwind.config = {
     background:var(--org-line);
     transform:translateX(-50%);
   }
+  .org-card::after{
+    content:'';position:absolute;z-index:1;left:50%;top:calc(-1 * var(--rail) - 2px);
+    width:9px;height:9px;border:2px solid var(--org-line);border-radius:50%;
+    background:#F9F9FA;transform:translateX(-50%);
+  }
   .org-card:hover, .org-card:focus-visible{
-    transform:translateY(-3px);
-    box-shadow:0 14px 28px rgba(0,44,80,.16);
+    border-color:rgba(0,90,156,.45);
+    box-shadow:0 16px 32px rgba(0,44,80,.16);
     outline:none;
   }
-  .org-card .org-name{
-    padding:16px 14px 14px;
-    border-radius:0.75rem;
-    box-shadow:none;
-    background:linear-gradient(205deg,#032f6f,#3a7ac1);
-    flex:1;
+  .org-card-body{
+    position:relative;flex:1;display:flex;flex-direction:column; padding-bottom: 8px;
+    background:linear-gradient(145deg,#fff 0%,#f5f9fd 100%);border-radius:0.75rem 0.75rem 0.75rem 0.75rem;
+  }
+  .org-card-top{
     display:flex;
-    flex-direction:column;
-    justify-content:center;
-    min-height:92px;
+    align-items:center;
+    /* justify-content:space-between; */
+    gap:8px;
+    margin-bottom:12px
   }
-  .org-card .org-name h4{
-    margin:0;font-family:Manrope,sans-serif;font-size:14px;line-height:1.35;font-weight:800;color:#fff;
+  .org-card-icon{
+    width:34px;height:34px;display:flex;align-items:center;justify-content:center;
+    border-radius:0.625rem;background:#e5f1fb;color:#005A9C;
   }
+  .org-card-kicker{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#727780}
+  .org-card-body h4{
+    margin:0;min-height:0;font-family:Inter,sans-serif;font-size:13px;line-height:1.4;font-weight:800;color:#002c50;
+  }
+  .org-card-leader{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:1.35;color:#ffffff}
+  .org-card-leader .material-symbols-outlined{font-size:18px;color:#005A9C;flex-shrink:0}
+  .org-card-modules{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+  .org-card-module{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:650;color:#42474f}
+  .org-card-module .material-symbols-outlined{font-size:15px;color:#005A9C}
   .org-card-cta{
-    margin:8px 0 0;
-    display:inline-flex;align-items:center;justify-content:center;gap:4px;
-    font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
-    color:rgba(255,255,255,.78);
+    display:flex;align-items:center;gap:6px;
+    padding:10px 8px;background:#002c50;color:#fff;
+    font-size:11px;font-weight:800;letter-spacing:.025em;border-radius:0.75rem 0.75rem 0 0;
   }
   .org-card-cta .material-symbols-outlined{font-size:14px}
+  @media (max-width:1100px){
+    .org-joint{display:none}
+    .org-leaves{--cols:2!important;grid-template-columns:repeat(2,minmax(180px,1fr));padding-top:0;row-gap:16px}
+    .org-leaves + .org-leaves{margin-top:16px}
+    .org-leaves::before,.org-leaves::after,.org-card::before,.org-card::after{display:none}
+  }
+  @media (max-width:640px){
+    .org-leaves{--cols:1!important;grid-template-columns:1fr}
+  }
 
   /* ---------- Form fields ---------- */
   .field-input{
@@ -360,6 +421,41 @@ tailwind.config = {
     box-shadow:0 8px 20px rgba(0,44,80,.06);
     white-space:pre-wrap;font-size:14px;line-height:1.6;color:#1A1C1D;
   }
+  .dv-mtcl-embed{margin-top:16px;background:#fff;border-radius:0.75rem;overflow:hidden;box-shadow:0 8px 20px rgba(0,44,80,.06)}
+  .dv-mtcl-embed-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:10px 12px;background:#f7f9fb;border-bottom:1px solid rgba(0,44,80,.08);
+  }
+  .dv-mtcl-embed-bar span{font-size:12px;font-weight:700;color:#42474f}
+  .dv-mtcl-open{
+    display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border:1px solid rgba(0,44,80,.14);
+    border-radius:999px;background:#fff;color:#002c50;font-size:11px;font-weight:800;
+    text-decoration:none;cursor:pointer;
+  }
+  .dv-mtcl-open:hover{background:#eaf2f8;border-color:rgba(0,90,156,.3);color:#005A9C}
+  .dv-mtcl-open .material-symbols-outlined{font-size:17px}
+  .dv-mtcl-embed-viewport{height:76vh;min-height:560px;overflow:hidden}
+  .dv-mtcl-embed iframe{display:block;width:100%;height:100%;min-height:100%;border:0;background:#fff}
+  /* Hide the KPI page's header, hero and filters so the charts fill the embed. */
+  .dv-mtcl-embed-viewport.kpi-headerless{--embed-top-crop:436px}
+  .dv-mtcl-embed-viewport.kpi-headerless iframe{
+    margin-top:calc(-1 * var(--embed-top-crop));
+    height:calc(100% + var(--embed-top-crop));
+    min-height:calc(100% + var(--embed-top-crop));
+  }
+  @media (min-width:768px){
+    .dv-mtcl-embed-viewport.kpi-headerless iframe{
+      width:83.3333%;
+      margin-top:-523.2px;
+      height:calc(83.3333% + var(--embed-top-crop));
+      min-height:calc(83.3333% + var(--embed-top-crop));
+      transform:scale(1.2);
+      transform-origin:top left;
+    }
+  }
+  @media (max-width:767px){
+    .dv-mtcl-embed-viewport{height:72vh;min-height:480px}
+  }
 
   /* ---------- Org canvas (kéo thả tự do) ---------- */
   .dv-chart{
@@ -454,6 +550,15 @@ tailwind.config = {
   .dv-tool.active{background:#002c50;color:#fff}
   .dv-tool:disabled{opacity:.45;cursor:not-allowed}
   .dv-tool-hint{font-size:12px;font-weight:600;color:#727780;margin-left:4px}
+  .dv-zoom-controls{
+    margin-left:auto;display:inline-flex;align-items:center;gap:2px;
+    padding:2px;background:#f3f3f8;border-radius:0.75rem;flex-shrink:0;
+  }
+  .dv-zoom-controls .dv-tool{margin:0;background:transparent;justify-content:center}
+  .dv-zoom-controls .dv-tool:hover:not(:disabled){background:#e4e8ee;color:#002c50}
+  .dv-zoom-btn{width:32px;height:32px;padding:0!important;font-size:20px!important;line-height:1}
+  .dv-zoom-value{min-width:52px;height:32px;padding:0 8px!important;font-size:12px!important;background:#fff!important}
+  @media (max-width:900px){.dv-zoom-controls{margin-left:0}}
   .dv-style-picker{
     display:flex;flex-wrap:wrap;align-items:center;gap:6px;
     width:100%;margin-top:4px;padding-top:8px;border-top:1px solid #ededf2;
@@ -547,10 +652,10 @@ tailwind.config = {
 
 <header class="w-full sticky top-0 z-40 bg-background/95 backdrop-blur-md px-4 md:px-margin py-md shadow-sm flex items-center justify-between gap-md no-print">
   <div class="flex items-center gap-md min-w-0">
-    <a href="/mtcl" class="material-symbols-outlined text-primary p-2 hover:bg-surface-container-high rounded-full transition-colors active:scale-95 duration-150 shrink-0">arrow_back</a>
+    <a href="/" class="material-symbols-outlined text-primary p-2 hover:bg-surface-container-high rounded-full transition-colors active:scale-95 duration-150 shrink-0" aria-label="Về trang chủ">arrow_back</a>
     <div class="min-w-0">
       <p class="font-label-md text-label-md text-on-surface-variant truncate">Chất lượng</p>
-      <h1 class="text-[18px] md:text-[22px] font-headline-md font-bold text-primary tracking-tight leading-tight">Mục tiêu chất lượng &amp; chính sách chất lượng</h1>
+      <h1 class="text-[18px] md:text-[22px] font-headline-md font-bold text-primary tracking-tight leading-tight">Quản trị chất lượng &amp; sơ đồ tổ chức</h1>
     </div>
   </div>
 </header>
@@ -559,7 +664,7 @@ tailwind.config = {
   <aside class="hidden md:flex flex-col w-56 shrink-0 bg-surface-container-lowest border-r border-outline-variant/20 sticky top-[69px] overflow-y-auto no-print" style="height:calc(100vh - 69px)">
     <div class="px-lg py-md">
       <p class="font-label-md text-[10px] uppercase tracking-widest text-on-surface-variant mb-xs">Chất lượng</p>
-      <p class="font-headline-md font-bold text-[15px] text-primary leading-snug">Mục tiêu &amp; chính sách chất lượng</p>
+      <p class="font-headline-md font-bold text-[15px] text-primary leading-snug">Chất lượng &amp; cơ cấu tổ chức</p>
     </div>
     <nav class="p-sm flex flex-col gap-xs mt-sm">
       <a href="{{ base_path }}{{ year_q }}&tab=so-do"
@@ -567,7 +672,7 @@ tailwind.config = {
         <span class="nav-icon-chip">
           <span class="material-symbols-outlined text-[18px]" style="font-variation-settings:'FILL' {% if tab == 'so-do' %}1{% else %}0{% endif %},'wght' 400,'GRAD' 0,'opsz' 24">account_tree</span>
         </span>
-        MTCL &amp; CSCL
+        Tổng quan &amp; Sơ đồ
       </a>
       <a href="{{ base_path }}{{ year_q }}&tab=cong-ty"
          class="nav-item {% if tab == 'cong-ty' %}active{% endif %} flex items-center gap-sm px-md py-sm rounded-xl font-label-md text-[13px] transition-colors {% if tab == 'cong-ty' %}font-bold bg-primary/10 text-primary{% else %}font-medium text-on-surface-variant hover:bg-surface-container{% endif %}">
@@ -588,7 +693,7 @@ tailwind.config = {
 
   <div class="flex-1 min-w-0">
     <nav class="md:hidden sticky top-[69px] z-30 bg-background/95 backdrop-blur-md px-4 py-sm flex gap-xs overflow-x-auto no-print">
-      <a href="{{ base_path }}{{ year_q }}&tab=so-do" class="shrink-0 px-md py-sm rounded-full text-[12px] font-bold {% if tab == 'so-do' %}bg-primary text-white{% else %}bg-surface-container text-on-surface-variant{% endif %}">MTCL &amp; CSCL</a>
+      <a href="{{ base_path }}{{ year_q }}&tab=so-do" class="shrink-0 px-md py-sm rounded-full text-[12px] font-bold {% if tab == 'so-do' %}bg-primary text-white{% else %}bg-surface-container text-on-surface-variant{% endif %}">Tổng quan &amp; Sơ đồ</a>
       <a href="{{ base_path }}{{ year_q }}&tab=cong-ty" class="shrink-0 px-md py-sm rounded-full text-[12px] font-bold {% if tab == 'cong-ty' %}bg-primary text-white{% else %}bg-surface-container text-on-surface-variant{% endif %}">MTCL công ty</a>
       <a href="{{ base_path }}{{ year_q }}&tab=don-vi" class="shrink-0 px-md py-sm rounded-full text-[12px] font-bold {% if tab == 'don-vi' %}bg-primary text-white{% else %}bg-surface-container text-on-surface-variant{% endif %}">MTCL đơn vị</a>
     </nav>
@@ -598,12 +703,12 @@ tailwind.config = {
       {% if tab == 'so-do' %}
       <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-md mb-xl reveal">
         <div>
-          <p class="font-label-md text-label-md uppercase tracking-widest text-on-surface-variant mb-sm">Sơ đồ theo năm</p>
-          <h2 class="text-[24px] md:text-[32px] font-headline-md font-bold text-primary leading-tight">Năm {{ diagram.nam }}</h2>
-          <p class="text-on-surface-variant mt-sm text-[14px]">
-            {{ diagram.company_count }} chính sách / mục tiêu công ty · {{ diagram.depart_count }} mục tiêu đơn vị.
-            Nhấn vào tên đơn vị để xem mục tiêu chất lượng, sơ đồ tổ chức và vai trò.
-          </p>
+          <p class="font-label-md text-label-md uppercase tracking-widest text-on-surface-variant mb-sm">Tổng quan chất lượng &amp; cơ cấu tổ chức</p>
+          <h2 class="text-[24px] md:text-[32px] font-headline-md font-bold text-primary leading-tight">Tổng quan năm {{ diagram.nam }}</h2>
+          <!-- <p class="text-on-surface-variant mt-sm text-[14px]">
+            {{ diagram.company_count }} chính sách / mục tiêu công ty · {{ diagram.depart_count }} đơn vị trực thuộc.
+            Chọn một đơn vị bên dưới để xem Mục tiêu chất lượng và Sơ đồ tổ chức chi tiết.
+          </p> -->
         </div>
         <div class="flex flex-wrap gap-sm no-print">
           {% if diagram.years %}
@@ -632,48 +737,111 @@ tailwind.config = {
       {% else %}
       <div class="reveal reveal-1">
             {% set n_dv = diagram.don_vi|length %}
-            {% set ncols = [n_dv, 4]|min %}
-            {% if ncols < 1 %}{% set ncols = 1 %}{% endif %}
+            {% set split_at = (n_dv // 2) if n_dv > 7 else n_dv %}
+            {% set depart_rows = [diagram.don_vi[:split_at], diagram.don_vi[split_at:]] %}
             <div class="org">
               <div class="org-company">
-                <div class="org-name">
-                  <!-- <p class="org-name-label">Công ty</p> -->
-                  <h3>Công ty Cổ phần Dệt May 29/3</h3>
-                  <span class="org-year">Năm {{ diagram.nam }}</span>
+                <div class="org-company-head">
+                  <div class="org-company-identity">
+                    <span class="org-company-icon"><span class="material-symbols-outlined text-[23px]">corporate_fare</span></span>
+                    <div>
+                      <!-- <p class="org-company-eyebrow">Tổng quan cấp công ty</p> -->
+                      <h3>Công ty Cổ phần Dệt May 29/3</h3>
+                    </div>
+                  </div>
+                  <div class="org-company-actions">
+                    <span class="org-year"><span class="material-symbols-outlined text-[15px]">calendar_month</span>Năm {{ diagram.nam }}</span>
+                    <a class="org-company-toggle" href="https://kpi.hachibavn.com/mtcl" target="_blank" rel="noopener noreferrer">
+                      <span class="material-symbols-outlined">open_in_new</span>
+                      <span>MTCL</span>
+                    </a>
+                    {% if diagram.chien_luoc %}
+                    <button type="button" class="org-company-toggle" id="org-company-toggle"
+                            aria-expanded="false" aria-controls="org-company-details"
+                            onclick="toggleCompanyOverview()">
+                      <span class="material-symbols-outlined">expand_more</span>
+                      <span id="org-company-toggle-label">Mở rộng</span>
+                    </button>
+                    {% endif %}
+                  </div>
                 </div>
                 {% if diagram.chien_luoc %}
-                <div class="org-split">
+                <div class="org-split" id="org-company-details" hidden>
                   {% for group in diagram.chien_luoc %}
                     {% for item in group.muc_tieu %}
                     <div class="org-pane cscl">
-                      <h4><span class="material-symbols-outlined text-[14px]">policy</span>Chính sách chất lượng</h4>
+                      <div class="org-pane-head">
+                        <span class="org-pane-icon"><span class="material-symbols-outlined text-[19px]">policy</span></span>
+                        <div><span class="org-pane-label">Định hướng chất lượng</span><h4>Chính sách chất lượng</h4></div>
+                      </div>
                       <p>{{ item.cscl or 'Chưa có chính sách chất lượng' }}</p>
                       {% if item.note %}<p style="font-style:italic;font-size:12px;color:#42474f">{{ item.note }}</p>{% endif %}
                     </div>
                     <div class="org-pane mtcl">
-                      <h4><span class="material-symbols-outlined text-[14px]">flag</span>Mục tiêu chất lượng</h4>
+                      <div class="org-pane-head">
+                        <span class="org-pane-icon"><span class="material-symbols-outlined text-[19px]">flag</span></span>
+                        <div><span class="org-pane-label">Chỉ tiêu thực hiện</span><h4>Mục tiêu chất lượng</h4></div>
+                      </div>
                       <p>{{ item.mtcl }}</p>
                     </div>
                     {% endfor %}
                   {% endfor %}
                 </div>
+              {% endif %}
+              </div>
+
+              {% if diagram.name_tgd or diagram.name_ptgd %}
+              <div class="org-joint"></div>
+              <div class="org-leaders">
+                {% if diagram.name_tgd %}
+                <div class="org-leader-box">
+                  <h4>{{ diagram.name_tgd }}</h4>
+                  <p>Tổng Giám đốc</p>
+                </div>
+                {% endif %}
+                {% if diagram.name_ptgd %}
+                <div class="org-leader-joint"></div>
+                <div class="org-leader-box">
+                  <h4>{{ diagram.name_ptgd }}</h4>
+                  <p>Phó Tổng Giám đốc</p>
+                </div>
                 {% endif %}
               </div>
+              {% endif %}
 
               {% if diagram.don_vi %}
               <div class="org-joint"></div>
-              <div class="org-leaves" style="--cols: {{ ncols }}">
-                {% for dv in diagram.don_vi %}
+              <div class="org-leaves-grid">
+              {% for depart_row in depart_rows %}
+              {% if depart_row %}
+              <div class="org-leaves" style="--cols: {{ depart_row|length }}">
+                {% for dv in depart_row %}
                 <article class="org-card" role="button" tabindex="0"
-                         aria-label="Xem chi tiết {{ dv.mo_ta or dv.ten }}"
+                         aria-label="Xem Mục tiêu chất lượng và Sơ đồ tổ chức của {{ dv.mo_ta or dv.ten }}"
                          onclick="openDepartDetail({{ dv.id_depart }})"
                          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDepartDetail({{ dv.id_depart }})}">
-                  <div class="org-name">
-                    <h4>{{ dv.mo_ta or dv.ten }}</h4>
-                    <span class="org-card-cta">Xem chi tiết <span class="material-symbols-outlined">chevron_right</span></span>
+                  <div class="org-card-body ">
+                    <div class="org-card-top org-card-cta">
+                      <span class="org-card-icon"><span class="material-symbols-outlined text-[19px]">apartment</span></span>
+                      <!-- <span class="org-card-kicker">Đơn vị trực thuộc</span> -->
+                       <p class="org-card-leader">
+                        <!-- <span class="material-symbols-outlined">person</span> -->
+                        <span>{{ dv.name_tp or 'Chưa cập nhật người phụ trách' }}</span>
+                      </p>
+                    </div>
+
+                    <h4 style="padding: 0 16px;">{{ dv.mo_ta or dv.ten }}</h4>
+                    <div class="org-card-modules" aria-hidden="true" style="padding: 0 16px;">
+                      <span class="org-card-module"><span class="material-symbols-outlined">flag</span>Mục tiêu chất lượng</span>
+                      <span class="org-card-module"><span class="material-symbols-outlined">account_tree</span>Sơ đồ tổ chức</span>
+                    </div>
                   </div>
+                  <!-- <span class="org-card-cta">Mở hồ sơ đơn vị <span class="material-symbols-outlined">arrow_forward</span></span> -->
                 </article>
                 {% endfor %}
+              </div>
+              {% endif %}
+              {% endfor %}
               </div>
               {% endif %}
             </div>
@@ -694,9 +862,25 @@ tailwind.config = {
           <span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings:'FILL' 1">apartment</span>
           <h3 class="font-headline-md font-bold text-[15px] text-primary">Thông tin MTCL công ty</h3>
         </div>
-        <div class="max-w-[180px]">
+        <div class="max-w-[280px]">
           <label class="font-label-md text-[12px] text-on-surface-variant">Năm</label>
-          <input id="company-nam" type="number" min="2000" max="2100" value="{{ diagram.nam }}" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+          <div class="mt-xs flex items-center gap-sm">
+            <input id="company-nam" type="number" min="2000" max="2100" value="{{ diagram.nam }}" {% if not is_admin %}disabled{% endif %} class="field-input" onchange="loadDataForYear(this.value)" onkeydown="handleYearKeydown(event, this.value)">
+            <button type="button" onclick="loadDataForYear(document.getElementById('company-nam').value, true)" class="shrink-0 px-md py-[11px] rounded-lg bg-surface-container text-primary text-[12px] font-bold hover:bg-surface-container-high transition-colors">
+              Xem dữ liệu
+            </button>
+          </div>
+          <p class="mt-xs text-[11px] text-on-surface-variant">Đổi năm để tải chính sách và mục tiêu tương ứng.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+          <div>
+            <label class="font-label-md text-[12px] text-on-surface-variant">Tổng Giám đốc</label>
+            <input id="company-name-tgd" type="text" placeholder="Nhập họ và tên TGĐ" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+          </div>
+          <div>
+            <label class="font-label-md text-[12px] text-on-surface-variant">Phó Tổng Giám đốc</label>
+            <input id="company-name-ptgd" type="text" placeholder="Nhập họ và tên PTGĐ" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+          </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
           <div class="flex gap-sm">
@@ -755,7 +939,7 @@ tailwind.config = {
             </div>
             {% if is_admin %}
             <div class="absolute top-2 right-2 flex gap-xs">
-              <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container" title="Sửa" onclick='editCompany({{ item.id }}, {{ item.cscl | tojson }}, {{ item.mtcl | tojson }}, {{ item.note | tojson }})'>
+              <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container" title="Sửa" onclick='editCompany({{ item.id }}, {{ item.cscl | tojson }}, {{ item.mtcl | tojson }}, {{ item.note | tojson }}, {{ item.name_tgd | tojson }}, {{ item.name_ptgd | tojson }})'>
                 <span class="material-symbols-outlined text-[16px]">edit</span>
               </button>
               <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-red-600 hover:bg-red-50" title="Xóa" onclick="deleteCompany({{ item.id }})">
@@ -783,15 +967,22 @@ tailwind.config = {
         <p class="text-on-surface-variant mt-sm text-[14px]">Mục tiêu chất lượng triển khai theo từng đơn vị trong năm {{ diagram.nam }}.</p>
       </div>
 
-      <form id="depart-form" class="bg-surface-container-lowest rounded-xl p-lg shadow-sm space-y-md mb-xl max-w-2xl reveal reveal-1" onsubmit="return submitDepart(event)">
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] gap-xl items-start">
+      <form id="depart-form" class="bg-surface-container-lowest rounded-xl p-lg shadow-sm space-y-md reveal reveal-1 lg:sticky lg:top-[88px] lg:max-h-[calc(100vh-104px)] lg:overflow-y-auto" onsubmit="return submitDepart(event)">
         <input type="hidden" id="depart-id" value="">
         <div class="flex items-center gap-sm pb-sm">
           <span class="material-symbols-outlined text-secondary text-[20px]" style="font-variation-settings:'FILL' 1">group</span>
           <h3 class="font-headline-md font-bold text-[15px] text-primary">Thông tin MTCL đơn vị</h3>
         </div>
-        <div class="max-w-[180px]">
+        <div class="max-w-[280px]">
           <label class="font-label-md text-[12px] text-on-surface-variant">Năm</label>
-          <input id="depart-nam" type="number" min="2000" max="2100" value="{{ diagram.nam }}" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+          <div class="mt-xs flex items-center gap-sm">
+            <input id="depart-nam" type="number" min="2000" max="2100" value="{{ diagram.nam }}" {% if not is_admin %}disabled{% endif %} class="field-input" onchange="loadDataForYear(this.value)" onkeydown="handleYearKeydown(event, this.value)">
+            <button type="button" onclick="loadDataForYear(document.getElementById('depart-nam').value, true)" class="shrink-0 px-md py-[11px] rounded-lg bg-surface-container text-primary text-[12px] font-bold hover:bg-surface-container-high transition-colors">
+              Xem dữ liệu
+            </button>
+          </div>
+          <p class="mt-xs text-[11px] text-on-surface-variant">Đổi năm để tải mục tiêu của các đơn vị tương ứng.</p>
         </div>
         <div>
           <label class="font-label-md text-[12px] text-on-surface-variant">Đơn vị</label>
@@ -802,12 +993,20 @@ tailwind.config = {
           </select>
         </div>
         <div>
+          <label for="depart-name-tp" class="font-label-md text-[12px] text-on-surface-variant">Trưởng phòng / Giám đốc xí nghiệp</label>
+          <input id="depart-name-tp" type="text" placeholder="Nhập họ và tên người phụ trách" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+        </div>
+        <div>
           <label class="font-label-md text-[12px] text-on-surface-variant">Nội dung mục tiêu đơn vị</label>
           <textarea id="depart-content" rows="4" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input"></textarea>
         </div>
         <div>
           <label class="font-label-md text-[12px] text-on-surface-variant">Ghi chú</label>
           <input id="depart-note" {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
+        </div>
+        <div>
+          <label for="depart-link-mtcl" class="font-label-md text-[12px] text-on-surface-variant">Link MTCL</label>
+          <input id="depart-link-mtcl" type="url" placeholder="https://..." {% if not is_admin %}disabled{% endif %} class="mt-xs field-input">
         </div>
         <p id="depart-error" class="text-[12px] text-red-600 min-h-4"></p>
         {% if is_admin %}
@@ -824,19 +1023,32 @@ tailwind.config = {
         {% endif %}
       </form>
 
-      <div class="space-y-md max-w-2xl">
+      <section class="min-w-0 reveal reveal-1" aria-labelledby="depart-list-title">
+        <div class="flex items-center justify-between gap-md mb-md">
+          <div>
+            <p class="font-label-md text-[10px] uppercase tracking-widest text-on-surface-variant">Dữ liệu hiện có</p>
+            <h3 id="depart-list-title" class="mt-xs font-headline-md font-bold text-[18px] text-primary">Mục tiêu đơn vị năm {{ diagram.nam }}</h3>
+          </div>
+          <span class="shrink-0 px-sm py-xs rounded-full bg-primary/10 text-primary text-[11px] font-bold">{{ diagram.don_vi|length }} đơn vị</span>
+        </div>
+      <div class="space-y-md">
         {% for dv in diagram.don_vi %}
         <div class="bg-surface-container-lowest rounded-xl p-md shadow-sm relative reveal">
           <div class="flex gap-sm pr-10">
             <span class="accent-bar" style="background:#1b6d24"></span>
             <div class="min-w-0">
               <p class="font-headline-md font-bold text-primary text-[16px]">{{ dv.ten }}</p>
+              {% if dv.name_tp %}
+              <p class="mt-xs flex items-center gap-xs text-[12px] font-semibold text-on-surface-variant">
+                <span class="material-symbols-outlined text-[15px] text-primary-container">person</span>{{ dv.name_tp }}
+              </p>
+              {% endif %}
               <p class="mt-sm text-[14px] whitespace-pre-wrap">{% if dv.content %}{{ dv.content }}{% else %}<span class="text-outline italic">Chưa nhập nội dung</span>{% endif %}</p>
             </div>
           </div>
           {% if is_admin %}
           <div class="absolute top-2 right-2 flex gap-xs">
-            <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container" title="Sửa" onclick='editDepart({{ dv.id }}, {{ dv.id_depart }}, {{ dv.content | tojson }}, {{ dv.note | tojson }})'>
+            <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container" title="Sửa" onclick='editDepart({{ dv.id }}, {{ dv.id_depart }}, {{ dv.content | tojson }}, {{ dv.name_tp | tojson }}, {{ dv.note | tojson }}, {{ dv.link_mtcl | tojson }})'>
               <span class="material-symbols-outlined text-[16px]">edit</span>
             </button>
             <button type="button" class="p-1 rounded-lg text-on-surface-variant hover:text-red-600 hover:bg-red-50" title="Xóa" onclick="deleteDepart({{ dv.id }})">
@@ -853,6 +1065,8 @@ tailwind.config = {
           <p class="mt-md text-on-surface-variant text-[14px]">Chưa có MTCL đơn vị năm {{ diagram.nam }}.</p>
         </div>
         {% endfor %}
+      </div>
+      </section>
       </div>
       {% endif %}
 
@@ -886,20 +1100,46 @@ tailwind.config = {
   </div>
 </div>
 
-<script src="/static/mtcl_org_canvas.js"></script>
+<script src="/static/mtcl_org_canvas.js?v=20261023-name-only"></script>
 <script>
 const CURRENT_YEAR = {{ diagram.nam }};
 const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
 const BASE_PATH = {{ base_path | tojson }};
 const TAB = {{ tab | tojson }};
 
+function toggleCompanyOverview() {
+  const details = document.getElementById('org-company-details');
+  const toggle = document.getElementById('org-company-toggle');
+  const label = document.getElementById('org-company-toggle-label');
+  if (!details || !toggle || !label) return;
+  const willExpand = details.hidden;
+  details.hidden = !willExpand;
+  toggle.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+  label.textContent = willExpand ? 'Thu gọn' : 'Mở rộng';
+}
+
 function tabUrl(nam) {
   return `${BASE_PATH}?nam=${nam}&tab=${TAB}`;
+}
+
+function loadDataForYear(value, force = false) {
+  const nam = Number(value);
+  if (!Number.isInteger(nam) || nam < 2000 || nam > 2100) return;
+  if (!force && nam === CURRENT_YEAR) return;
+  window.location.href = tabUrl(nam);
+}
+
+function handleYearKeydown(event, value) {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  loadDataForYear(value, true);
 }
 
 function resetCompanyForm() {
   document.getElementById('company-id').value = '';
   document.getElementById('company-nam').value = CURRENT_YEAR;
+  document.getElementById('company-name-tgd').value = '';
+  document.getElementById('company-name-ptgd').value = '';
   document.getElementById('company-cscl').value = '';
   document.getElementById('company-mtcl').value = '';
   document.getElementById('company-note').value = '';
@@ -909,24 +1149,30 @@ function resetCompanyForm() {
 function resetDepartForm() {
   document.getElementById('depart-id').value = '';
   document.getElementById('depart-nam').value = CURRENT_YEAR;
+  document.getElementById('depart-name-tp').value = '';
   document.getElementById('depart-content').value = '';
   document.getElementById('depart-note').value = '';
+  document.getElementById('depart-link-mtcl').value = '';
   document.getElementById('depart-error').textContent = '';
 }
 
-function editCompany(id, cscl, mtcl, note) {
+function editCompany(id, cscl, mtcl, note, nameTgd, namePtgd) {
   document.getElementById('company-id').value = String(id);
+  document.getElementById('company-name-tgd').value = nameTgd || '';
+  document.getElementById('company-name-ptgd').value = namePtgd || '';
   document.getElementById('company-cscl').value = cscl || '';
   document.getElementById('company-mtcl').value = mtcl || '';
   document.getElementById('company-note').value = note || '';
   document.getElementById('company-cscl').focus();
 }
 
-function editDepart(id, idDepart, content, note) {
+function editDepart(id, idDepart, content, nameTp, note, linkMtcl) {
   document.getElementById('depart-id').value = String(id);
   document.getElementById('depart-id-depart').value = String(idDepart);
   document.getElementById('depart-content').value = content || '';
+  document.getElementById('depart-name-tp').value = nameTp || '';
   document.getElementById('depart-note').value = note || '';
+  document.getElementById('depart-link-mtcl').value = linkMtcl || '';
   document.getElementById('depart-content').focus();
 }
 
@@ -946,6 +1192,8 @@ async function submitCompany(event) {
         cscl: document.getElementById('company-cscl').value,
         mtcl: document.getElementById('company-mtcl').value,
         note: document.getElementById('company-note').value,
+        name_tgd: document.getElementById('company-name-tgd').value,
+        name_ptgd: document.getElementById('company-name-ptgd').value,
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -974,8 +1222,10 @@ async function submitDepart(event) {
       body: JSON.stringify({
         nam,
         id_depart: Number(document.getElementById('depart-id-depart').value),
+        name_tp: document.getElementById('depart-name-tp').value,
         content: document.getElementById('depart-content').value,
         note: document.getElementById('depart-note').value,
+        link_mtcl: document.getElementById('depart-link-mtcl').value,
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -1071,14 +1321,37 @@ function renderDepartBody() {
     window.mtclMountOrgCanvas();
     return;
   }
+  let mtclHtml = '';
   if (departDetail.content) {
     const note = departDetail.note
       ? `<p class="mt-md text-[12px] italic text-on-surface-variant">${esc(departDetail.note)}</p>`
       : '';
-    body.innerHTML = `<div class="dv-mtcl">${esc(departDetail.content)}${note}</div>`;
-    return;
+    mtclHtml = `<div class="dv-mtcl">${esc(departDetail.content)}${note}</div>`;
   }
-  body.innerHTML = emptyState('Chưa nhập mục tiêu chất lượng cho đơn vị này.');
+  const link = String(departDetail.link_mtcl || '').trim();
+  if (link) {
+    try {
+      const embedUrl = new URL(link);
+      if (!['https:', 'http:'].includes(embedUrl.protocol)) throw new Error('Invalid protocol');
+      const src = esc(embedUrl.href);
+      const headerlessClass = embedUrl.hostname === 'kpi.hachibavn.com' ? ' kpi-headerless' : '';
+      mtclHtml += `<div class="dv-mtcl-embed">
+        <div class="dv-mtcl-embed-bar">
+          <span>Dashboard MTCL</span>
+          <a class="dv-mtcl-open" href="${src}" target="_blank" rel="noopener noreferrer">
+            <span class="material-symbols-outlined">open_in_new</span>
+            <span>Mở MTCL</span>
+          </a>
+        </div>
+        <div class="dv-mtcl-embed-viewport${headerlessClass}">
+          <iframe src="${src}" title="${esc('Mục tiêu chất lượng — ' + departDetail.ten)}" referrerpolicy="no-referrer" allowfullscreen></iframe>
+        </div>
+      </div>`;
+    } catch (e) {
+      mtclHtml += emptyState('Link MTCL không hợp lệ. Vui lòng nhập URL bắt đầu bằng https:// hoặc http://.');
+    }
+  }
+  body.innerHTML = mtclHtml || emptyState('Chưa nhập mục tiêu chất lượng cho đơn vị này.');
 }
 
 function showDepartPanel(panel) {
@@ -1124,7 +1397,10 @@ async function openDepartDetail(idDepart, panel, opts) {
     }
     departDetail = departCache[key];
     document.getElementById('dv-title').textContent = departDetail.mo_ta || departDetail.ten;
-    document.getElementById('dv-sub').textContent = `${departDetail.ten} · Năm ${departDetail.nam}`;
+    const leader = String(departDetail.name_tp || '').trim();
+    document.getElementById('dv-sub').textContent = leader
+      ? `${departDetail.ten} · Trưởng đơn vị: ${leader} · Năm ${departDetail.nam}`
+      : `${departDetail.ten} · Năm ${departDetail.nam}`;
     showDepartPanel(panel || departPanel || 'mtcl');
     if (prevScroll) {
       const pan = document.getElementById('dv-pan');

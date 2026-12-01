@@ -10,6 +10,7 @@ import app.survey_models as _survey_models  # noqa: F401 – registers survey ta
 import app.mtcl.models as _mtcl_models  # noqa: F401 – registers MTCL tables in SQLModel.metadata
 import app.pccc.models as _pccc_models  # noqa: F401 – registers PCCC tables in SQLModel.metadata
 import app.ia_models as _ia_models  # noqa: F401 – registers IA tables in SQLModel.metadata
+import app.check_cong.models as _check_cong_models  # noqa: F401 – registers check_cong tables
 
 engine = create_engine(
     settings.database_url,
@@ -278,6 +279,8 @@ def _apply_light_migrations() -> None:
                 )
 
         if "mtcl_company" in insp.get_table_names():
+            conn.execute(text("ALTER TABLE mtcl_company ADD COLUMN IF NOT EXISTS name_tgd TEXT"))
+            conn.execute(text("ALTER TABLE mtcl_company ADD COLUMN IF NOT EXISTS name_ptgd TEXT"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_mtcl_company_nam ON mtcl_company(nam)"))
             conn.execute(text("CREATE SEQUENCE IF NOT EXISTS mtcl_company_id_seq"))
             conn.execute(text(
@@ -290,6 +293,8 @@ def _apply_light_migrations() -> None:
             ))
             conn.execute(text("ALTER SEQUENCE mtcl_company_id_seq OWNED BY mtcl_company.id"))
         if "mtcl_depart" in insp.get_table_names():
+            conn.execute(text("ALTER TABLE mtcl_depart ADD COLUMN IF NOT EXISTS link_mtcl TEXT"))
+            conn.execute(text("ALTER TABLE mtcl_depart ADD COLUMN IF NOT EXISTS name_tp TEXT"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_mtcl_depart_nam ON mtcl_depart(nam)"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_mtcl_depart_id_depart ON mtcl_depart(id_depart)"))
             conn.execute(text("CREATE SEQUENCE IF NOT EXISTS mtcl_depart_id_seq"))
@@ -389,6 +394,22 @@ def _apply_light_migrations() -> None:
                 conn.execute(text("ALTER TABLE sd_so_do_arrows ADD COLUMN z_index INTEGER NOT NULL DEFAULT 0"))
             if "content" not in cols:
                 conn.execute(text("ALTER TABLE sd_so_do_arrows ADD COLUMN content TEXT"))
+
+        if "cong_giai_lao" in insp.get_table_names():
+            cols = {c["name"] for c in insp.get_columns("cong_giai_lao")}
+            if "thu_tu" not in cols:
+                conn.execute(text("ALTER TABLE cong_giai_lao ADD COLUMN thu_tu INTEGER"))
+            conn.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_cong_giai_lao_id_depart ON cong_giai_lao(id_depart)")
+            )
+            # Một sheet có nhiều khung giờ giải lao, không còn khóa duy nhất theo tên sheet.
+            conn.execute(text("DROP INDEX IF EXISTS ux_cong_giai_lao_depart_sheet"))
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_cong_giai_lao_depart_sheet "
+                    "ON cong_giai_lao(id_depart, sheet_name)"
+                )
+            )
 
 
 def _migrate_to_bien() -> None:

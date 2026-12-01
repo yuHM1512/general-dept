@@ -30,6 +30,8 @@ class MtclCompany(SQLModel, table=True):
     cscl: str | None = Field(default=None)
     mtcl: str | None = Field(default=None)
     note: str | None = Field(default=None)
+    name_tgd: str | None = Field(default=None)
+    name_ptgd: str | None = Field(default=None)
     created_at: date | None = Field(default=None)
     updated_at: date | None = Field(default=None)
 
@@ -42,6 +44,8 @@ class MtclDepart(SQLModel, table=True):
     id_depart: int | None = Field(default=None, foreign_key="department.id", index=True)
     content: str | None = Field(default=None)
     note: str | None = Field(default=None)
+    link_mtcl: str | None = Field(default=None)
+    name_tp: str | None = Field(default=None)
     created_at: date | None = Field(default=None)
     updated_at: date | None = Field(default=None)
 

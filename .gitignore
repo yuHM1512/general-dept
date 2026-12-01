@@ -12,6 +12,14 @@ __pycache__/
 *.log
 data/uploads/
 data/import_general/
+data/check_cong_drafts/
+data/check_cong_break_settings.json
+# Ảnh upload khi chấm audit (dữ liệu người dùng, không phải code)
+static/audit_notes/
+static/ia_notes/
+# File tạm local
+.venv_tmp_*
+scripts/_tmp_*
 *.xlsx
 *.xls
 *.xlsm

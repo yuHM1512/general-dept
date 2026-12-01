@@ -88,17 +88,10 @@ def _page_context(request: Request, diagram: MtclDiagramResponse) -> dict:
     }
 
 
-@router.get("/mtcl", response_class=HTMLResponse)
-def mtcl_list(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(
-        "MTCL/list.html",
-        {
-            "request": request,
-            "app_name": settings.app_name,
-            "now_year": datetime.utcnow().year,
-            "user": _current_user(request),
-        },
-    )
+@router.get("/mtcl")
+def mtcl_redirect(nam: int | None = Query(default=None)) -> RedirectResponse:
+    url = "/mtcl/so-do" if not nam else f"/mtcl/so-do?nam={nam}"
+    return RedirectResponse(url=url, status_code=303)
 
 
 def _diagram_page(
@@ -189,6 +182,8 @@ def api_mtcl_company_create(
         cscl=payload.cscl.strip(),
         mtcl=payload.mtcl.strip(),
         note=payload.note.strip(),
+        name_tgd=payload.name_tgd.strip(),
+        name_ptgd=payload.name_ptgd.strip(),
     )
     touch_dates(row)
     session.add(row)
@@ -213,6 +208,8 @@ def api_mtcl_company_update(
     row.cscl = payload.cscl.strip()
     row.mtcl = payload.mtcl.strip()
     row.note = payload.note.strip()
+    row.name_tgd = payload.name_tgd.strip()
+    row.name_ptgd = payload.name_ptgd.strip()
     touch_dates(row)
     session.add(row)
     session.commit()
@@ -253,6 +250,8 @@ def api_mtcl_depart_create(
         id_depart=payload.id_depart,
         content=payload.content.strip(),
         note=payload.note.strip(),
+        link_mtcl=payload.link_mtcl.strip(),
+        name_tp=payload.name_tp.strip(),
     )
     touch_dates(row)
     session.add(row)
@@ -280,6 +279,8 @@ def api_mtcl_depart_update(
     row.id_depart = payload.id_depart
     row.content = payload.content.strip()
     row.note = payload.note.strip()
+    row.link_mtcl = payload.link_mtcl.strip()
+    row.name_tp = payload.name_tp.strip()
     touch_dates(row)
     session.add(row)
     session.commit()

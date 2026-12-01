@@ -41,6 +41,8 @@ from app.survey_stats import internal_comparison
 from app.survey_sync import start_sync_in_background
 from app.mtcl.routes import router as mtcl_router
 from app.pccc.routes import router as pccc_router
+from app.ldnt.routes import router as ldnt_router
+from app.check_cong.routes import router as check_cong_router
 from app.schemas import (
     IngestJobResponse,
     IngestJobStatus,
@@ -180,6 +182,7 @@ async def _require_login(request: Request, call_next):
         or path.startswith("/internal-audit")
         or path.startswith("/survey")
         or path.startswith("/mtcl")
+        or path.startswith("/check-cong")
         or path.startswith("/api")
     )
     if needs_auth:
@@ -209,6 +212,8 @@ app.add_middleware(
 )
 app.include_router(mtcl_router)
 app.include_router(pccc_router)
+app.include_router(ldnt_router)
+app.include_router(check_cong_router)
 
 
 def _ensure_no_active_ingest(session: Session) -> None:
@@ -260,6 +265,11 @@ def _startup() -> None:
         create_db_and_tables()
     from app.audit_reminders import start_audit_reminder_scheduler
     start_audit_reminder_scheduler()
+    # Nạp sẵn cache LDNT ở luồng nền để lần đối chiếu công đầu tiên khỏi chờ Google Sheet.
+    import threading
+
+    from app.check_cong.service import warm_ldnt_cache
+    threading.Thread(target=warm_ldnt_cache, name="ldnt-warmup", daemon=True).start()
 
 
 @app.get("/health")

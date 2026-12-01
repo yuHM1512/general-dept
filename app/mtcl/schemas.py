@@ -9,6 +9,8 @@ class MtclCompanyIn(BaseModel):
     cscl: str = ""
     mtcl: str = ""
     note: str = ""
+    name_tgd: str = ""
+    name_ptgd: str = ""
 
 
 class MtclDepartIn(BaseModel):
@@ -16,6 +18,8 @@ class MtclDepartIn(BaseModel):
     id_depart: int
     content: str = ""
     note: str = ""
+    link_mtcl: str = ""
+    name_tp: str = ""
 
 
 class MtclCompanyNode(BaseModel):
@@ -23,6 +27,8 @@ class MtclCompanyNode(BaseModel):
     cscl: str
     mtcl: str
     note: str = ""
+    name_tgd: str = ""
+    name_ptgd: str = ""
 
 
 class MtclCsclGroup(BaseModel):
@@ -37,6 +43,8 @@ class MtclDepartNode(BaseModel):
     mo_ta: str = ""
     content: str
     note: str = ""
+    link_mtcl: str = ""
+    name_tp: str = ""
     has_to_chuc: bool = False
     has_vai_tro: bool = False
 
@@ -296,6 +304,8 @@ class MtclDepartDetail(BaseModel):
     mtcl_id: int | None = None
     content: str = ""
     note: str = ""
+    link_mtcl: str = ""
+    name_tp: str = ""
     so_do_to_chuc: list[MtclOrgNode] = []
     so_do_vai_tro: list[MtclOrgNode] = []
     arrows_to_chuc: list[MtclOrgArrow] = []
@@ -315,6 +325,8 @@ class MtclDiagramResponse(BaseModel):
     don_vi: list[MtclDepartNode]
     depart_columns: list[list[MtclDepartNode]] = []
     departments: list[MtclDepartmentOption]
+    name_tgd: str = ""
+    name_ptgd: str = ""
     company_count: int = 0
     depart_count: int = 0
 
