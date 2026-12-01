@@ -14,6 +14,8 @@ from datetime import date
 from typing import Iterable
 
 _TO_TOKEN_RE = re.compile(r"(\d+[A-Za-z]?)\s*/")
+# Mã hàng của đơn hàng thường là 6 chữ số: "PL-26-360326-SS27" / "TMBDES-351265" -> 360326 / 351265
+_STYLE_CODE_RE = re.compile(r"(?<!\d)(\d{6})(?!\d)")
 
 
 def parse_unit_map(raw: str) -> dict[str, str]:
@@ -32,6 +34,15 @@ def normalize_style(value: str | None) -> str:
     """'#352847 ' -> '352847'; bỏ '#', khoảng trắng, đưa về chữ hoa."""
     s = (value or "").strip().upper().lstrip("#").strip()
     return re.sub(r"\s+", "", s)
+
+
+def extract_style_code(*values: str | None) -> str | None:
+    """Lấy mã hàng 6 chữ số từ giá trị đầu tiên chứa đúng 1 mã như vậy; không có -> None."""
+    for value in values:
+        codes = set(_STYLE_CODE_RE.findall(normalize_style(value)))
+        if len(codes) == 1:
+            return codes.pop()
+    return None
 
 
 def parse_to_tokens(to_raw: str | None) -> set[str]:
@@ -105,21 +116,23 @@ def build_compare(
         xn, to_qd = r.get("xn_quydoi"), r.get("to_quy_doi")
         if (xn, to_qd) not in hl_teams:
             continue  # tổ không chạy chuyền treo
-        style_key = normalize_style(r.get("ma_hang_rut_gon") or r.get("ma_hang"))
+        style_key = (extract_style_code(r.get("ma_hang_rut_gon"), r.get("ma_hang"))
+                     or normalize_style(r.get("ma_hang_rut_gon") or r.get("ma_hang")))
         key = (xn, to_qd, r["ngay"], style_key)
         item = b8.setdefault(key, {"qty": 0.0, "ma_hang": r.get("ma_hang") or "", "style": r.get("ma_hang_rut_gon") or ""})
         item["qty"] += float(r.get("san_luong") or 0)
         b8_styles[(xn, to_qd, r["ngay"])].add(style_key)
 
-    # 3. Chuyền treo: SUM theo key; StyleNo nhập lệch (vd "PL-26-360326-SS27") được khớp
-    #    về mã Bravo8 cùng tổ/ngày nếu chứa đúng 1 mã đó
+    # 3. Chuyền treo: SUM theo key. Mã hàng = mã 6 số trong StyleNo (MONo chỉ dùng khi StyleNo
+    #    không có mã); còn lại khớp về mã Bravo8 cùng tổ/ngày nếu chứa đúng 1 mã đó
     hl: dict[tuple, dict] = {}
     for r, don_vi, xn, to_qd in hl_resolved:
         raw_style = r.get("style_no") or ""
-        style_key = _match_style(normalize_style(raw_style), normalize_style(r.get("mono")),
+        base_key = extract_style_code(raw_style, r.get("mono")) or normalize_style(raw_style)
+        style_key = _match_style(base_key, normalize_style(r.get("mono")),
                                  b8_styles.get((xn, to_qd, r["ngay_sx"]), set()))
         key = (xn, to_qd, r["ngay_sx"], style_key)
-        item = hl.setdefault(key, {"qty": 0, "monos": [], "don_vi": don_vi, "style": raw_style, "plan_styles": set()})
+        item = hl.setdefault(key, {"qty": 0, "monos": [], "don_vi": don_vi, "style": style_key, "plan_styles": set()})
         item["qty"] += int(r.get("qty") or 0)
         mono = (r.get("mono") or "").strip()
         if mono and mono not in item["monos"]:

@@ -3,7 +3,9 @@ from __future__ import annotations
 import unittest
 from datetime import date
 
-from app.output_compare.service import build_compare, parse_to_tokens, parse_unit_map
+from app.output_compare.export import build_export_workbook
+from app.output_compare.schemas import ExportRequest
+from app.output_compare.service import build_compare, extract_style_code, parse_to_tokens, parse_unit_map
 
 D1, D2 = date(2026, 8, 10), date(2026, 8, 11)
 UNITS = parse_unit_map("XN1-V1:U1,XN2:U2,XN3:U3")
@@ -82,6 +84,70 @@ class OutputCompareTests(unittest.TestCase):
         by_style = {r["ma_hang"]: r for r in rows}
         self.assertEqual(by_style["360263"]["peer_styles"], ["360326"])
         self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
+    def test_extract_style_code(self):
+        self.assertEqual(extract_style_code("PL-26-360326-SS27"), "360326")
+        self.assertEqual(extract_style_code("TMBDES-351265"), "351265")
+        self.assertEqual(extract_style_code("352847AW26-T2+3"), "352847")
+        self.assertEqual(extract_style_code("", "PL-26-329242-SS27-01 - TỔ 1"), "329242")
+        self.assertIsNone(extract_style_code("ABC-12345"))
+        self.assertIsNone(extract_style_code("111111-222222"))  # 2 mã -> không đoán
+
+    def test_style_code_extracted_even_when_bravo8_has_other_style(self):
+        # Bravo8 cùng tổ/ngày chỉ có 360263; chuyền treo ghi "PL-26-360326-SS27" -> hiện mã 360326
+        rows = build_compare([hl("PL-26-360326-SS27-002", "PL-26-360326-SS27", 7, D1, 200)],
+                             [b8("4/2,7/2", "U2 - L7", D1, "360263", 200)], UNITS)
+        by_style = {r["ma_hang"]: r for r in rows}
+        self.assertEqual(set(by_style), {"360326", "360263"})
+        self.assertEqual(by_style["360326"]["peer_styles"], ["360263"])
+
+    def test_bravo8_full_code_used_when_short_code_missing(self):
+        rows = build_compare([hl("#A", "351265", 3, D1, 50)],
+                             [{"xn_quydoi": "U2", "to": "3/2", "to_quy_doi": "U2 - L3", "ngay": D1,
+                               "ma_hang": "TMBDES-351265", "ma_hang_rut_gon": None, "san_luong": 50}], UNITS)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["diff"], 0)
+
+
+class OutputCompareExportTests(unittest.TestCase):
+    def test_export_workbook_has_status_note_and_numeric_cells(self):
+        from io import BytesIO
+
+        from openpyxl import load_workbook
+
+        req = ExportRequest.model_validate({
+            "date_from": "2026-11-01", "date_to": "2026-11-30", "filter_note": "XN: U2 · Ngưỡng 3%",
+            "rows": [
+                {"ngay": "2026-11-05", "xi_nghiep": "U2", "to": "U2 - L7", "ma_hang": "360326",
+                 "ma_hang_b8": "TMBDES-360326", "style_ke_hoach": ["PL-26-360326-SS27"],
+                 "monos": ["PL-26-360326-SS27-002", "PL-26-360326-SS27-003"],
+                 "hl_qty": 210, "b8_qty": 200, "diff": 10, "diff_pct": 5.0,
+                 "trang_thai": "Lệch", "nhom_xu_ly": "Kế hoạch ghi sai mã"},
+                {"ngay": "2026-11-06", "xi_nghiep": "U2", "to": "U2 - L7", "ma_hang": "360263",
+                 "hl_qty": 150, "trang_thai": "Khác mã hàng", "ghi_chu": "B8 ghi: 360326"},
+            ],
+        })
+        ws = load_workbook(BytesIO(build_export_workbook(req))).active
+        header = [c.value for c in ws[4]]
+        self.assertIn("Trạng thái", header)
+        self.assertIn("KH ghi", header)
+        first = dict(zip(header, [c.value for c in ws[5]]))
+        self.assertEqual(first["Chuyền treo"], 210)
+        self.assertEqual(first["KH ghi"], "PL-26-360326-SS27")
+        self.assertAlmostEqual(first["%"], 0.05)
+        self.assertEqual(first["MONo (chuyền treo)"], "PL-26-360326-SS27-002\nPL-26-360326-SS27-003")
+        second = dict(zip(header, [c.value for c in ws[6]]))
+        self.assertIsNone(second["Bravo8"])
+        self.assertEqual((second["Trạng thái"], second["Ghi chú"]), ("Khác mã hàng", "B8 ghi: 360326"))
+        self.assertEqual(ws.auto_filter.ref, "A4:N6")
+
+    def test_export_rejects_too_many_rows(self):
+        from pydantic import ValidationError
+
+        row = {"ngay": "2026-11-05", "xi_nghiep": "U2", "to": "U2 - L1", "trang_thai": "Khớp"}
+        with self.assertRaises(ValidationError):
+            ExportRequest.model_validate({"date_from": "2026-11-01", "date_to": "2026-11-30",
+                                          "rows": [row] * 20001})
 
 
 if __name__ == "__main__":

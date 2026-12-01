@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import hmac
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import delete, func, text
 from sqlmodel import Session, select
 
 from app.db import avg_salary_engine, get_session
+from app.output_compare.export import build_export_workbook
 from app.output_compare.models import HangingOutputDaily
+from app.output_compare.schemas import ExportRequest
 from app.output_compare.service import build_compare, parse_unit_map
 from app.settings import settings
 
@@ -161,3 +164,16 @@ def output_compare(
         "sync_status": sync_status,
         "rows": rows,
     }
+
+
+@router.post("/api/output-compare/export.xlsx")
+def export_output_compare(req: ExportRequest) -> Response:
+    """Xuất bảng chi tiết theo bộ lọc hiện tại (client gửi các dòng đang hiển thị)."""
+    if req.date_from > req.date_to:
+        raise HTTPException(status_code=422, detail="Từ ngày phải trước Đến ngày")
+    filename = f"doi_chieu_san_luong_{req.date_from:%Y%m%d}_{req.date_to:%Y%m%d}.xlsx"
+    return Response(
+        content=build_export_workbook(req),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
