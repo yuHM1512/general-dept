@@ -67,6 +67,10 @@
   .btn-ghost { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 600; color: #414750; background: #f3f4f5; display: inline-flex; align-items: center; gap: 6px; }
   .btn-ghost:hover { background: #e7e8e9; }
   .btn-ghost:disabled { opacity: .5; cursor: progress; }
+  /* Luỹ kế theo kế hoạch */
+  .pl-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: #eef5ff; color: #00487f; white-space: nowrap; }
+  .pl-tag.warn { background: #fff4e5; color: #8a4b00; }
+  .pl-sub { font-size: 11px; color: var(--on-surface-variant, #414750); line-height: 1.35; }
 </style>
 {% endblock %}
 
@@ -231,6 +235,40 @@
     <div id="actions" class="mt-5 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4"></div>
   </div>
 
+  <!-- Cumulative by plan -->
+  <div class="chart-card !p-0 overflow-hidden">
+    <div class="px-7 pt-5 pb-3 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <span class="chart-header-bar">Luỹ kế theo kế hoạch</span>
+        <div class="chart-header-sub">XN – Tổ – Kế hoạch: chuyền treo = MONo mẹ, Bravo8 = ngày rải chuyền; ghép theo mã hàng + ngày sản xuất · luỹ kế từ ngày đầu kế hoạch tới <span id="plTo">--</span> · các kế hoạch có sản xuất trong khoảng lọc</div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="plCount" class="text-xs text-on-surface-variant" style="font-variant-numeric:tabular-nums;"></span>
+        <button id="btnPlCsv" class="btn-ghost" title="Xuất luỹ kế theo kế hoạch ra CSV"><span class="material-symbols-outlined" style="font-size:17px">download</span>CSV</button>
+      </div>
+    </div>
+    <div id="plChips" class="px-7 pb-4 flex flex-wrap gap-2"></div>
+    <div class="overflow-auto" style="max-height:560px;">
+      <table class="w-full text-sm">
+        <thead class="sticky top-0 bg-surface-container-low text-on-surface-variant">
+          <tr>
+            <th class="tbl-header text-left px-4 py-2.5">XN</th>
+            <th class="tbl-header text-left px-4 py-2.5">Tổ</th>
+            <th class="tbl-header text-left px-4 py-2.5">Mã hàng</th>
+            <th class="tbl-header text-left px-4 py-2.5">KH chuyền treo (MONo)</th>
+            <th class="tbl-header text-left px-4 py-2.5">KH Bravo8 (ngày rải)</th>
+            <th class="tbl-header text-left px-4 py-2.5">Thời gian SX</th>
+            <th class="tbl-header num px-4 py-2.5">Luỹ kế treo</th>
+            <th class="tbl-header num px-4 py-2.5">Luỹ kế Bravo8</th>
+            <th class="tbl-header num px-4 py-2.5">Chênh lệch</th>
+            <th class="tbl-header text-left px-4 py-2.5">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody id="plBody"><tr><td colspan="10" class="px-4 py-6 text-center text-xs text-on-surface-variant">Đang tải…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
   <!-- Detail table -->
   <div class="chart-card !p-0 overflow-hidden">
     <div class="px-7 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
@@ -305,6 +343,8 @@
   const STATUS_ORDER = ['major', 'style', 'only_b8', 'only_hl', 'match'];
 
   let data = null;
+  let plans = null;          // /api/output-compare/plans
+  let plFilter = 'all';      // chip lọc bảng luỹ kế
   let chart = null;
   const activeStatus = new Set();
   let focus = null;          // { label, ids:Set } — lọc bảng theo 1 mục "Cần xử lý"
@@ -480,6 +520,7 @@
     if ($('fFrom').value) qs.set('date_from', $('fFrom').value);
     if ($('fTo').value) qs.set('date_to', $('fTo').value);
     try {
+      loadPlans(qs.toString());
       const res = await fetch('/api/output-compare?' + qs.toString());
       const body = await res.json();
       if (res.status === 403) { showDenied(body.detail); return; }
@@ -496,6 +537,112 @@
     } catch (e) {
       $('loadStatus').textContent = 'Lỗi: ' + e.message;
     }
+  }
+
+  async function loadPlans(qs) {
+    plans = null;
+    $('plBody').innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-xs text-on-surface-variant">Đang tải…</td></tr>';
+    try {
+      const res = await fetch('/api/output-compare/plans?' + qs);
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.detail || res.statusText);
+      plans = body;
+      renderPlans();
+    } catch (e) {
+      $('plBody').innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center text-xs" style="color:var(--st-critical)">Lỗi tải luỹ kế: ${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  // ---------- Luỹ kế theo kế hoạch ----------
+  const PL_STATUS = {
+    match:   { label: 'Khớp',              icon: 'check_circle', color: '#16a34a' },
+    diff:    { label: 'Lệch',              icon: 'cancel',       color: '#b91c1c' },
+    only_b8: { label: 'Thiếu chuyền treo', icon: 'cloud_off',    color: 'var(--st-serious)' },
+    only_hl: { label: 'Thiếu Bravo8',      icon: 'cloud_off',    color: 'var(--st-serious)' },
+  };
+  // Thiếu đầu kỳ (chuyền treo chưa có dữ liệu lúc KH bắt đầu) -> so sánh cùng kỳ
+  const plDiff = (p) => p.treo_thieu_dau_ky ? p.chenh_cung_ky : p.chenh;
+  const plStatus = (p) => p.ghep === 'only_hl' ? 'only_hl' : p.ghep === 'only_b8' ? 'only_b8' : (plDiff(p) === 0 ? 'match' : 'diff');
+
+  function filteredPlans() {
+    if (!plans) return [];
+    const unit = $('fUnit').value, team = $('fTeam').value;
+    return plans.plans.filter((p) => (!unit || p.xi_nghiep === unit) && (!team || p.to === team))
+      .map((p) => ({ ...p, status: plStatus(p) }));
+  }
+
+  function renderPlans() {
+    if (!plans) return;
+    $('plTo').textContent = ddmm(plans.date_to);
+    const all = filteredPlans();
+    const groups = [['all', 'Tất cả', all.length], ['diff', 'Lệch', 0], ['match', 'Khớp', 0], ['missing', 'Thiếu 1 nguồn', 0]];
+    groups[1][2] = all.filter((p) => p.status === 'diff').length;
+    groups[2][2] = all.filter((p) => p.status === 'match').length;
+    groups[3][2] = all.filter((p) => p.status.startsWith('only')).length;
+    $('plChips').innerHTML = groups.map(([k, label, n]) =>
+      `<button class="st-chip" data-k="${k}" aria-pressed="${plFilter === k}">${label} <span style="font-variant-numeric:tabular-nums">${n}</span></button>`).join('');
+    $('plChips').querySelectorAll('.st-chip').forEach((b) => b.addEventListener('click', () => { plFilter = b.dataset.k; renderPlans(); }));
+
+    const rows = all.filter((p) => plFilter === 'all' || (plFilter === 'missing' ? p.status.startsWith('only') : p.status === plFilter));
+    const both = all.filter((p) => p.ghep !== 'only_hl' && p.ghep !== 'only_b8');
+    $('plCount').textContent = `${rows.length}/${all.length} kế hoạch · ${both.length ? Math.round(groups[2][2] / both.length * 100) : 0}% khớp luỹ kế`;
+    if (!rows.length) {
+      $('plBody').innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-xs text-on-surface-variant">Không có kế hoạch nào</td></tr>';
+      return;
+    }
+    const span = (a, b) => a ? `${ddmm(a)} → ${ddmm(b)}` : '–';
+    $('plBody').innerHTML = rows.map((p) => {
+      const st = PL_STATUS[p.status];
+      const d = plDiff(p);
+      const hlPlan = p.ke_hoach_treo.length
+        ? p.ke_hoach_treo.map((m) => `<div class="font-medium">${esc(m)}</div>`).join('') +
+          (p.monos.length > p.ke_hoach_treo.length ? `<div class="pl-sub" title="${esc(p.monos.join(', '))}">${p.monos.length} MONo (gồm bản sao)</div>` : '')
+        : '<span class="text-on-surface-variant">–</span>';
+      const b8Plan = p.ke_hoach_b8.length
+        ? p.ke_hoach_b8.map((k) => `<div><span class="font-medium">${k.ngay_rc ? 'Rải ' + ddmm(k.ngay_rc) + '/' + k.ngay_rc.slice(2, 4) : 'Không có ngày rải'}</span>` +
+            (p.ke_hoach_b8.length > 1 ? ` <span class="pl-sub">· ${fmt(k.luy_ke)}</span>` : '') + '</div>').join('')
+        : '<span class="text-on-surface-variant">–</span>';
+      const tags = [
+        p.dang_chay ? '<span class="pl-tag"><span class="material-symbols-outlined" style="font-size:13px">play_circle</span>Đang chạy</span>' : '',
+        p.ghep === 'both_near' ? '<span class="pl-tag warn" title="Không có ngày SX trùng nhau; ghép theo ngày bắt đầu gần nhất">Ghép gần đúng</span>' : '',
+      ].join(' ');
+      const b8Cell = p.luy_ke_b8 === null ? '–' : p.treo_thieu_dau_ky
+        ? `${fmt(p.luy_ke_b8_cung_ky)}<div class="pl-sub">toàn KH: ${fmt(p.luy_ke_b8)}</div>`
+        : fmt(p.luy_ke_b8);
+      const note = p.treo_thieu_dau_ky
+        ? `<div class="pl-sub mt-0.5"><span class="pl-tag warn" title="Kế hoạch bắt đầu trước khi chuyền treo có dữ liệu. Bravo8 chỉ cộng từ ${ddmm(p.tinh_tu)} để so cùng kỳ.">Cùng kỳ từ ${ddmm(p.tinh_tu)}</span></div>` : '';
+      return `<tr class="hover:bg-surface-container-low/60 align-top">
+        <td class="px-4 py-2.5">${esc(p.xi_nghiep)}</td>
+        <td class="px-4 py-2.5 whitespace-nowrap">${esc(p.to)}</td>
+        <td class="px-4 py-2.5 font-semibold">${esc(p.ma_hang)}</td>
+        <td class="px-4 py-2.5 text-xs">${hlPlan}</td>
+        <td class="px-4 py-2.5 text-xs whitespace-nowrap">${b8Plan}</td>
+        <td class="px-4 py-2.5 text-xs whitespace-nowrap">
+          ${p.bat_dau_treo ? `<div><span class="legend-dot" style="background:#FF8C00;width:8px;height:8px"></span> ${span(p.bat_dau_treo, p.ket_thuc_treo)}</div>` : ''}
+          ${p.bat_dau_b8 ? `<div><span class="legend-dot" style="background:#16a34a;width:8px;height:8px"></span> ${span(p.bat_dau_b8, p.ket_thuc_b8)}</div>` : ''}
+          <div class="mt-0.5">${tags}</div></td>
+        <td class="px-4 py-2.5 num">${fmt(p.luy_ke_treo)}</td>
+        <td class="px-4 py-2.5 num">${b8Cell}</td>
+        <td class="px-4 py-2.5 num font-semibold" style="color:${d ? '#b91c1c' : 'inherit'}">${fmtSigned(d)}</td>
+        <td class="px-4 py-2.5"><span class="st-pill"><span class="material-symbols-outlined" style="color:${st.color}">${st.icon}</span>${st.label}</span>${note}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function exportPlansCsv() {
+    const list = filteredPlans();
+    if (!list.length) return;
+    const head = ['XN', 'Tổ', 'Mã hàng', 'KH chuyền treo (MONo mẹ)', 'KH Bravo8 (ngày rải chuyền)', 'Bắt đầu treo', 'Kết thúc treo',
+      'Bắt đầu B8', 'Kết thúc B8', 'Luỹ kế treo', 'Luỹ kế B8 (toàn KH)', 'Luỹ kế B8 (cùng kỳ)', 'Chênh lệch', 'Trạng thái', 'Ghi chú'];
+    const cell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+    const lines = list.map((p) => [
+      p.xi_nghiep, p.to, p.ma_hang, p.ke_hoach_treo.join(' | '), p.ke_hoach_b8.map((k) => k.ngay_rc || '').join(' | '),
+      p.bat_dau_treo, p.ket_thuc_treo, p.bat_dau_b8, p.ket_thuc_b8, p.luy_ke_treo, p.luy_ke_b8, p.luy_ke_b8_cung_ky,
+      plDiff(p), PL_STATUS[p.status].label,
+      [p.treo_thieu_dau_ky ? `Chuyền treo có dữ liệu từ ${p.tinh_tu}, B8 so cùng kỳ` : '', p.ghep === 'both_near' ? 'Ghép gần đúng' : '', p.dang_chay ? 'Đang chạy' : ''].filter(Boolean).join('; '),
+    ].map(cell).join(','));
+    download(new Blob(['\ufeff' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+      `luy_ke_ke_hoach_${plans.date_from}_${plans.date_to}.csv`);
   }
 
   // Phạm vi xem theo đơn vị của tài khoản (server đã lọc sẵn; đây chỉ để hiển thị)
@@ -554,6 +701,7 @@
     renderActions();
     renderChips(rows);
     renderTable(rows);
+    renderPlans();
   }
 
   // ---------- Tóm tắt tự động ----------
@@ -951,6 +1099,7 @@
   $('fTeam').addEventListener('change', render);
   $('tblSearch').addEventListener('input', () => renderTable(filteredRows()));
   $('btnCsv').addEventListener('click', exportCsv);
+  $('btnPlCsv').addEventListener('click', exportPlansCsv);
   const sumModal = $('summaryModal');
   const closeSummary = () => { sumModal.classList.add('hidden'); $('btnSummary').focus(); };
   $('btnSummary').addEventListener('click', () => { $('sumCopied').textContent = ''; sumModal.classList.remove('hidden'); $('btnSumClose').focus(); });

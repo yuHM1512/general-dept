@@ -4,6 +4,7 @@ import unittest
 from datetime import date
 
 from app.output_compare.export import build_export_workbook
+from app.output_compare.plans import build_plan_cumulative, parent_mono
 from app.output_compare.schemas import ExportRequest
 from app.output_compare.service import (
     build_compare, extract_style_code, parse_to_tokens, parse_unit_map, visible_units,
@@ -172,6 +173,70 @@ class OutputCompareExportTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ExportRequest.model_validate({"date_from": "2026-11-01", "date_to": "2026-11-30",
                                           "rows": [row] * 20001})
+
+
+def b8rc(to_qd, ngay, style, sl, rc, xn="U2", to="7/2"):
+    return {**b8(to, to_qd, ngay, style, sl, xn), "ngay_rc": rc}
+
+
+def days(start, n):
+    from datetime import timedelta
+    return [start + timedelta(days=i) for i in range(n)]
+
+
+class OutputComparePlanTests(unittest.TestCase):
+    N1, N30 = date(2026, 11, 1), date(2026, 11, 30)
+
+    def plans(self, hl_rows, b8_rows, **kw):
+        return build_plan_cumulative(hl_rows, b8_rows, UNITS, kw.pop("df", self.N1), kw.pop("dt", self.N30), **kw)
+
+    def test_parent_mono(self):
+        self.assertEqual(parent_mono("#360326 - bản sao 1"), "#360326")
+        self.assertEqual(parent_mono("PL-26-360326-SS27-002"), "PL-26-360326-SS27-002")
+
+    def test_copies_merge_into_parent_and_match_b8_plan_by_overlapping_days(self):
+        d = days(date(2026, 11, 3), 5)
+        hl_rows = [hl("#360326", "360326", 7, x, 100) for x in d] + [hl("#360326 - bản sao 1", "360326", 7, d[0], 20)]
+        b8_rows = [b8rc("U2 - L7", x, "360326", 104, d[0]) for x in d]
+        [p] = self.plans(hl_rows, b8_rows)
+        self.assertEqual((p["ke_hoach_treo"], p["luy_ke_treo"], p["luy_ke_b8"], p["chenh"]), (["#360326"], 520, 520, 0))
+        self.assertEqual(p["ghep"], "both")
+        self.assertEqual(p["ke_hoach_b8"][0]["ngay_rc"], "2026-11-03")
+
+    def test_same_style_two_plans_split_by_dates(self):
+        a, b = days(date(2026, 11, 2), 6), days(date(2026, 11, 20), 6)
+        hl_rows = [hl("PL-A-001", "351265", 7, x, 10) for x in a] + [hl("PL-A-002", "351265", 7, x, 30) for x in b]
+        b8_rows = [b8rc("U2 - L7", x, "351265", 10, a[0]) for x in a] + [b8rc("U2 - L7", x, "351265", 29, b[0]) for x in b]
+        out = self.plans(hl_rows, b8_rows)
+        self.assertEqual([(p["ke_hoach_treo"], p["chenh"]) for p in out], [(["PL-A-001"], 0), (["PL-A-002"], 6)])
+
+    def test_single_changeover_day_does_not_link_plans(self):
+        a, b = days(date(2026, 11, 2), 6), days(date(2026, 11, 7), 6)   # trùng đúng ngày 07/11
+        hl_rows = [hl("PL-A-001", "351265", 7, x, 10) for x in a]
+        b8_rows = [b8rc("U2 - L7", x, "351265", 10, b[0]) for x in b]
+        self.assertEqual(sorted(p["ghep"] for p in self.plans(hl_rows, b8_rows)), ["only_b8", "only_hl"])
+
+    def test_near_start_pairs_when_no_common_day(self):
+        hl_rows = [hl("PL-A-001", "351265", 7, x, 10) for x in days(date(2026, 11, 2), 3)]
+        b8_rows = [b8rc("U2 - L7", x, "351265", 10, None) for x in days(date(2026, 11, 6), 3)]
+        [p] = self.plans(hl_rows, b8_rows)
+        self.assertEqual((p["ghep"], p["chenh"]), ("both_near", 0))
+
+    def test_cumulative_includes_history_before_range_and_flags_truncated_hanging(self):
+        b8_rows = [b8rc("U2 - L7", x, "351265", 100, date(2026, 10, 26)) for x in days(date(2026, 10, 26), 10)]
+        hl_rows = [hl("PL-A-001", "351265", 7, x, 100) for x in days(date(2026, 11, 2), 3)]
+        [p] = self.plans(hl_rows, b8_rows, hl_data_start={"U2": date(2026, 11, 2)})
+        self.assertEqual((p["luy_ke_treo"], p["luy_ke_b8"]), (300, 1000))
+        self.assertTrue(p["treo_thieu_dau_ky"])
+        self.assertEqual((p["tinh_tu"], p["luy_ke_b8_cung_ky"]), ("2026-11-02", 300))
+        self.assertEqual(p["chenh_cung_ky"], 0)
+
+    def test_plans_outside_range_and_non_hanging_teams_excluded(self):
+        hl_rows = [hl("PL-A-001", "351265", 7, x, 10) for x in days(date(2026, 11, 2), 3)]
+        b8_rows = [b8rc("U2 - L7", x, "351265", 10, date(2026, 10, 1)) for x in days(date(2026, 10, 1), 3)]
+        b8_rows += [b8rc("U2 - L6", date(2026, 11, 2), "339716", 525, date(2026, 11, 2), to="6/2")]
+        out = self.plans(hl_rows, b8_rows)
+        self.assertEqual([(p["to"], p["ghep"]) for p in out], [("U2 - L7", "only_hl")])
 
 
 if __name__ == "__main__":
