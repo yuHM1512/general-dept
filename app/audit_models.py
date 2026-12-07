@@ -48,6 +48,7 @@ class AuditTieuChi(SQLModel, table=True):
     bien_id: Optional[int] = Field(default=None, foreign_key="audit_5s_bien.id")
     so_thu_tu: int
     noi_dung: str
+    huong_dan: Optional[str] = None   # Yêu cầu chi tiết: mỗi dòng một ý (không chấm điểm riêng)
     active: bool = Field(default=True)
 
 

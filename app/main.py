@@ -1578,7 +1578,8 @@ def five_s_settings(
                 "loai": lv.loai, "icon": lv.icon or "checklist",
                 "biens": [],
                 "criteria": [
-                    {"id": tc.id, "noi_dung": tc.noi_dung, "active": tc.active,
+                    {"id": tc.id, "noi_dung": tc.noi_dung, "huong_dan": tc.huong_dan or "",
+                     "active": tc.active,
                      "assigned_count": len(tc_to_bp.get(tc.id, []))}
                     for tc in all_tc
                 ],
@@ -1671,9 +1672,12 @@ async def update_tieu_chi_text(
     if not tc:
         raise HTTPException(status_code=404)
     tc.noi_dung = noi_dung
+    if "huong_dan" in data:
+        # Empty string (not NULL) so the startup backfill does not refill guidance an admin cleared.
+        tc.huong_dan = "\n".join(_huong_dan_items(data.get("huong_dan")))
     session.add(tc)
     session.commit()
-    return {"id": tc_id, "noi_dung": tc.noi_dung}
+    return {"id": tc_id, "noi_dung": tc.noi_dung, "huong_dan": tc.huong_dan or ""}
 
 
 @app.post("/api/audit/5s/linh-vuc/{lv_id}/tieu-chi")
@@ -1697,11 +1701,15 @@ async def add_tieu_chi(
         .order_by(AuditTieuChi.so_thu_tu.desc())
     ).first()
     next_stt = (last.so_thu_tu + 1) if last else 1
-    tc = AuditTieuChi(linh_vuc_id=lv_id, so_thu_tu=next_stt, noi_dung=noi_dung, active=True)
+    huong_dan = "\n".join(_huong_dan_items(data.get("huong_dan")))
+    tc = AuditTieuChi(
+        linh_vuc_id=lv_id, so_thu_tu=next_stt, noi_dung=noi_dung, huong_dan=huong_dan, active=True,
+    )
     session.add(tc)
     session.commit()
     session.refresh(tc)
-    return {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung, "active": True}
+    return {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung,
+            "huong_dan": tc.huong_dan or "", "active": True}
 
 
 @app.post("/api/audit/5s/tieu-chi/{tc_id}/ap-dung/{bp_id}")
@@ -1895,6 +1903,18 @@ def _bien_preview_url(bien_id: int) -> str:
     return f"/static/bien_preview/bien_{bien_id:02d}.png?v={version}"
 
 
+def _huong_dan_items(huong_dan: object) -> list[str]:
+    """Split stored guidance (one item per line) into display bullets."""
+    if not isinstance(huong_dan, str):
+        return []
+    items: list[str] = []
+    for line in huong_dan.splitlines():
+        line = line.strip().lstrip("-•").strip()
+        if line:
+            items.append(line)
+    return items
+
+
 def _build_checklist_sections(bo_phan_id: int, loai: str, session: Session) -> list[dict]:
     """Return sections with their applicable criteria for a given bo_phan and loai."""
     loai_filter: list[str] = []
@@ -1928,7 +1948,11 @@ def _build_checklist_sections(bo_phan_id: int, loai: str, session: Session) -> l
         if not all_tc:
             continue
 
-        flat = [{"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung} for tc in all_tc]
+        flat = [
+            {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung,
+             "huong_dan_items": _huong_dan_items(tc.huong_dan)}
+            for tc in all_tc
+        ]
 
         biens: list[dict] = []
         if lv.loai == "TRUC_QUAN":
@@ -2234,7 +2258,8 @@ def audit_result(
                 b = all_bien_map.get(tc.bien_id)
                 bien_ten = b.ten_goi if b else ""
             if diem_by_tc.get(tc.id, 0) == 0:
-                zero_items.append({"noi_dung": tc.noi_dung, "bien_ten": bien_ten})
+                zero_items.append({"noi_dung": tc.noi_dung, "bien_ten": bien_ten,
+                                   "huong_dan_items": _huong_dan_items(tc.huong_dan)})
             detail = detail_by_tc.get(tc.id)
             ghi_chu = (detail.ghi_chu or "").strip() if detail else ""
             hinh_anh = _audit_note_image_urls(detail.hinh_anh if detail else None)
@@ -2245,6 +2270,7 @@ def audit_result(
                     "loai": lv.loai,
                     "bien_ten": bien_ten,
                     "noi_dung": tc.noi_dung,
+                    "huong_dan_items": _huong_dan_items(tc.huong_dan),
                     "diem": diem_by_tc.get(tc.id),
                     "ghi_chu": ghi_chu,
                     "hinh_anh": hinh_anh,
@@ -2660,6 +2686,7 @@ def ia_result(
                     "linh_vuc": lv.ten,
                     "bien_ten": bien_ten,
                     "noi_dung": tc.noi_dung,
+                    "huong_dan_items": _huong_dan_items(tc.huong_dan),
                     "so_loi": d.so_loi,
                     "mo_ta": d.mo_ta or "",
                     "hinh_anh": hinh_anh,

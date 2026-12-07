@@ -1,3 +1,4 @@
+{% from "_5s_macros.html" import huong_dan_list, huong_dan_details -%}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -125,6 +126,7 @@ tailwind.config = {
               <div class="pt-lg flex flex-col md:flex-row md:items-start justify-between gap-md" data-tc="{{ tc.id }}" data-sect="{{ section.id }}">
                 <div class="flex-1">
                   <p class="font-body-md text-on-surface leading-relaxed">{{ tc.noi_dung }}</p>
+                  {{ huong_dan_list(tc.huong_dan_items) }}
                   <textarea name="note_{{ tc.id }}" id="note_{{ tc.id }}" placeholder="Ghi chú bắt buộc khi điểm 0 hoặc 1..."
                     class="note-field hidden mt-sm w-full text-[13px] bg-surface-container-low border border-outline-variant/30 rounded-lg px-md py-sm focus:outline-none focus:ring-1 focus:ring-primary/40 resize-none font-body-md text-on-surface placeholder:text-on-surface-variant/50" rows="2"></textarea>
                   <label class="note-extra hidden mt-sm inline-flex items-center gap-xs px-md py-xs rounded-full bg-primary/5 text-primary border border-primary/20 text-[12px] font-semibold cursor-pointer hover:bg-primary/10 transition-colors">

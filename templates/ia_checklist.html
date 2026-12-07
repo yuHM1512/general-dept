@@ -1,3 +1,4 @@
+{% from "_5s_macros.html" import huong_dan_list, huong_dan_details -%}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -114,6 +115,7 @@ tailwind.config = {
               {% for tc in section.criteria %}
               <div class="pt-lg" data-tc="{{ tc.id }}" data-sect="{{ section.id }}">
                 <p class="font-body-md text-on-surface leading-relaxed mb-sm">{{ tc.noi_dung }}</p>
+                {% if tc.huong_dan_items %}<div class="mb-sm">{{ huong_dan_list(tc.huong_dan_items) }}</div>{% endif %}
                 <div class="flex flex-col sm:flex-row sm:items-center gap-sm">
                   <div class="flex items-center gap-sm">
                     <label class="font-label-md text-[12px] text-on-surface-variant whitespace-nowrap">Số lỗi:</label>

@@ -32,9 +32,10 @@ def create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
     _apply_light_migrations()
     _migrate_to_bien()
-    from app.audit_seed import seed_if_empty, sync_org_units
+    from app.audit_seed import seed_if_empty, sync_org_units, sync_tieu_chi_guidance
     seed_if_empty(engine)
     sync_org_units(engine)
+    sync_tieu_chi_guidance(engine)
     from app.pccc.seed import sync_master_data as sync_pccc_master_data
     sync_pccc_master_data(engine)
 
@@ -252,6 +253,8 @@ def _apply_light_migrations() -> None:
                 conn.execute(
                     text("ALTER TABLE audit_5s_tieu_chi ADD COLUMN bien_id INTEGER REFERENCES audit_5s_bien(id)")
                 )
+            if "huong_dan" not in cols:
+                conn.execute(text("ALTER TABLE audit_5s_tieu_chi ADD COLUMN IF NOT EXISTS huong_dan TEXT"))
 
         if "audit_5s_chi_tiet_diem" in insp.get_table_names():
             cols_info = {c["name"]: c for c in insp.get_columns("audit_5s_chi_tiet_diem")}
