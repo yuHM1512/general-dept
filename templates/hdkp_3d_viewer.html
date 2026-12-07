@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>{{ model.name }} · 3D Model</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        "primary":"#002c50","primary-container":"#005A9C","surface":"#F9F9FA",
+        "surface-container-lowest":"#FFFFFF","surface-container-low":"#f3f3f8","surface-container-high":"#EBEBEB",
+        "outline-variant":"#C1C7D2","on-surface":"#1A1C1D","on-surface-variant":"#42474f",
+        "secondary":"#1b6d24","tertiary":"#00312a","background":"#f9f9fe",
+      },
+      borderRadius:{DEFAULT:"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},
+      fontFamily:{"headline":["Manrope"],"body":["Inter"]},
+    },
+  },
+}
+</script>
+<style>
+  .material-symbols-outlined{font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24}
+  .tool-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.45rem .8rem;border-radius:.75rem;font-size:13px;font-weight:600;
+    background:rgba(255,255,255,.92);color:#002c50;box-shadow:0 2px 10px rgba(0,0,0,.12);transition:background .15s,color .15s}
+  .tool-btn:hover{background:#fff}
+  .tool-btn.on{background:#002c50;color:#fff}
+  .tool-btn .material-symbols-outlined{font-size:18px}
+  .tab{padding:.5rem 1rem;border-radius:.75rem;font-weight:600;font-size:14px;color:#42474f;display:inline-flex;align-items:center;gap:.4rem}
+  .tab.on{background:#002c50;color:#fff}
+  #stage:fullscreen{width:100vw;height:100vh}
+</style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-screen flex flex-col">
+
+<header class="w-full sticky top-0 z-40 bg-background/95 backdrop-blur-md px-4 md:px-8 py-3 shadow-sm flex flex-wrap items-center gap-4">
+  <a href="/hdkp/3d-model" class="material-symbols-outlined text-primary p-2 hover:bg-surface-container-high rounded-full transition-colors">arrow_back</a>
+  <div class="mr-auto">
+    <p class="text-[12px] text-on-surface-variant uppercase tracking-widest">HĐKP đánh giá · 3D Model</p>
+    <h1 class="text-[20px] font-headline font-bold text-primary tracking-tight leading-tight">{{ model.name }}</h1>
+  </div>
+  <nav class="flex gap-1 bg-surface-container-low rounded-full p-1">
+    <button class="tab" data-tab="3d"><span class="material-symbols-outlined text-[18px]">3d_rotation</span>3D tương tác</button>
+    <button class="tab" data-tab="plan"><span class="material-symbols-outlined text-[18px]">grid_view</span>Mặt bằng 2D</button>
+    <button class="tab" data-tab="video"><span class="material-symbols-outlined text-[18px]">play_circle</span>Video</button>
+  </nav>
+</header>
+
+<main class="flex-1 flex flex-col px-3 md:px-6 py-4 gap-3">
+  <!-- 3D interactive -->
+  <section id="pane-3d" class="hidden flex-1 flex flex-col gap-3">
+    <div id="stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-[#cdd6de] shadow-sm" style="height:calc(100vh - 150px)">
+      <div id="viewer" class="absolute inset-0"></div>
+
+      <!-- loader -->
+      <div id="loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#cdd6de] text-primary transition-opacity duration-500">
+        <span class="material-symbols-outlined text-[44px] animate-spin" style="animation-duration:2s">progress_activity</span>
+        <p class="font-headline font-semibold">Đang dựng mô hình 3D…</p>
+      </div>
+
+      <!-- toolbar: views -->
+      <div class="absolute top-3 left-3 right-3 flex flex-wrap gap-2 pointer-events-none">
+        <div class="flex flex-wrap gap-2 pointer-events-auto">
+          <button class="tool-btn" data-view="overview"><span class="material-symbols-outlined">map</span>Tổng quan</button>
+          <button class="tool-btn" data-view="exterior"><span class="material-symbols-outlined">apartment</span>Bên ngoài</button>
+          <button class="tool-btn" data-view="entrance"><span class="material-symbols-outlined">door_open</span>Lối chính</button>
+          <button class="tool-btn" data-view="hanger"><span class="material-symbols-outlined">checkroom</span>Chuyền treo</button>
+          <button class="tool-btn" data-view="storage"><span class="material-symbols-outlined">inventory_2</span>Kho &amp; phối hàng</button>
+        </div>
+      </div>
+
+      <!-- toolbar: toggles -->
+      <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+        <p class="pointer-events-auto text-[12px] bg-black/45 text-white rounded-full px-3 py-1.5">
+          Kéo chuột trái: xoay · Kéo chuột phải: di chuyển · Cuộn: phóng to/thu nhỏ
+        </p>
+        <div class="flex flex-wrap gap-2 pointer-events-auto">
+          <button class="tool-btn" data-toggle="roof"><span class="material-symbols-outlined">roofing</span>Mái</button>
+          <button class="tool-btn" data-toggle="labels"><span class="material-symbols-outlined">label</span>Nhãn khu vực</button>
+          <button class="tool-btn" data-toggle="animate"><span class="material-symbols-outlined">conveyor_belt</span>Chuyền chạy</button>
+          <button class="tool-btn" data-toggle="autoRotate"><span class="material-symbols-outlined">360</span>Tự xoay</button>
+          <button class="tool-btn" data-toggle="hq" title="Tắt nếu máy chạy chậm"><span class="material-symbols-outlined">high_quality</span>Chất lượng cao</button>
+          <button class="tool-btn" data-goto="plan"><span class="material-symbols-outlined">grid_view</span>Mặt bằng 2D</button>
+          <button class="tool-btn" id="btn-fullscreen"><span class="material-symbols-outlined">fullscreen</span>Toàn màn hình</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2D floor plan (generated from the same layout as the 3D model) -->
+  <section id="pane-plan" class="hidden flex-1 flex flex-col gap-3">
+    <div id="plan-stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-surface-container-lowest shadow-sm cursor-grab select-none" style="height:calc(100vh - 150px)">
+      <img id="plan-img" src="/static/3d/{{ model.plan }}?v={{ plan_ver }}" alt="Mặt bằng {{ model.name }}"
+           class="absolute top-0 left-0 origin-top-left max-w-none" draggable="false"/>
+      <div class="absolute top-3 right-3 flex gap-2">
+        <button class="tool-btn" id="plan-zoom-in" title="Phóng to"><span class="material-symbols-outlined">zoom_in</span></button>
+        <button class="tool-btn" id="plan-zoom-out" title="Thu nhỏ"><span class="material-symbols-outlined">zoom_out</span></button>
+        <button class="tool-btn" id="plan-fit"><span class="material-symbols-outlined">fit_screen</span>Vừa khung</button>
+        <a class="tool-btn" href="/static/3d/{{ model.plan }}?v={{ plan_ver }}" download="{{ model.slug }}-mat-bang.svg"><span class="material-symbols-outlined">download</span>Tải SVG</a>
+        <button class="tool-btn" data-goto="3d"><span class="material-symbols-outlined">3d_rotation</span>Xem 3D</button>
+      </div>
+      <p class="absolute bottom-3 left-3 text-[12px] bg-black/45 text-white rounded-full px-3 py-1.5">
+        Kéo để di chuyển · Cuộn để phóng to/thu nhỏ
+      </p>
+    </div>
+  </section>
+
+  <!-- Video -->
+  <section id="pane-video" class="hidden flex-1 flex flex-col items-center gap-3">
+    <video id="video" class="w-full max-w-6xl rounded-xl shadow-sm bg-black" controls preload="metadata" playsinline
+           poster="/static/3d/{{ model.poster }}">
+      <source src="/static/3d/{{ model.video }}?v={{ video_ver }}" type="video/mp4"/>
+      Trình duyệt không hỗ trợ video MP4.
+    </video>
+    <a href="/static/3d/{{ model.video }}?v={{ video_ver }}" download
+       class="inline-flex items-center gap-2 text-primary text-[13px] font-semibold hover:underline">
+      <span class="material-symbols-outlined text-[18px]">download</span> Tải video MP4
+    </a>
+  </section>
+</main>
+
+<script>
+(() => {
+  const JS_URL = "/static/3d/{{ model.viewer_js }}?v={{ js_ver }}";
+  const panes = {
+    "3d": document.getElementById("pane-3d"),
+    plan: document.getElementById("pane-plan"),
+    video: document.getElementById("pane-video"),
+  };
+  const video = document.getElementById("video");
+  let viewer = null;
+  let loading = false;
+
+  function render(state) {
+    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+    document.querySelectorAll("[data-toggle]").forEach((b) => b.classList.toggle("on", !!state[b.dataset.toggle]));
+  }
+
+  function loadViewer() {
+    if (viewer || loading) return;
+    loading = true;
+    const s = document.createElement("script");
+    s.src = JS_URL;
+    s.onload = () => {
+      viewer = window.XN2Viewer.mount(document.getElementById("viewer"), {
+        view: "overview",
+        onChange: (st) => { state = st; render(st); },
+        onReady: () => {
+          const l = document.getElementById("loader");
+          l.style.opacity = "0";
+          setTimeout(() => l.remove(), 500);
+        },
+      });
+    };
+    s.onerror = () => {
+      document.querySelector("#loader p").textContent = "Không tải được mô hình 3D (thiếu file static/3d).";
+    };
+    document.body.appendChild(s);
+  }
+
+  let state = {};
+  function show(tab, byUser = false) {
+    Object.entries(panes).forEach(([k, el]) => el.classList.toggle("hidden", k !== tab));
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    if (tab === "3d") loadViewer();
+    else if (tab === "plan") requestAnimationFrame(planFit);
+    else if (byUser) video.play().catch(() => {});
+    if (tab !== "video") video.pause();
+    viewer?.set({ animate: tab === "3d" ? state.animate ?? true : false });
+    const url = new URL(location.href);
+    url.searchParams.set("mode", tab);
+    history.replaceState(null, "", url);
+  }
+
+  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab, true)));
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewer?.setView(b.dataset.view)));
+  document.querySelectorAll("[data-toggle]").forEach((b) =>
+    b.addEventListener("click", () => viewer?.set({ [b.dataset.toggle]: !state[b.dataset.toggle] })));
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    const stage = document.getElementById("stage");
+    document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();
+  });
+
+  document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => show(b.dataset.goto, true)));
+
+  // --- 2D plan: wheel zoom around the cursor + drag to pan -----------------------
+  const stage = document.getElementById("plan-stage");
+  const img = document.getElementById("plan-img");
+  let zoom = 1, ox = 0, oy = 0, drag = null;
+  const apply = () => { img.style.transform = `translate(${ox}px, ${oy}px) scale(${zoom})`; };
+  function planFit() {
+    const w = img.naturalWidth || 1229, h = img.naturalHeight || 762;
+    const r = stage.getBoundingClientRect();
+    if (!r.width) return;
+    zoom = Math.min(r.width / w, r.height / h);
+    ox = (r.width - w * zoom) / 2;
+    oy = (r.height - h * zoom) / 2;
+    apply();
+  }
+  function zoomAt(f, cx, cy) {
+    const nz = Math.min(8, Math.max(0.2, zoom * f));
+    ox = cx - ((cx - ox) * nz) / zoom;
+    oy = cy - ((cy - oy) * nz) / zoom;
+    zoom = nz;
+    apply();
+  }
+  img.addEventListener("load", planFit);
+  window.addEventListener("resize", () => { if (!panes.plan.classList.contains("hidden")) planFit(); });
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, a")) return;
+    drag = { x: e.clientX - ox, y: e.clientY - oy };
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.replace("cursor-grab", "cursor-grabbing");
+  });
+  stage.addEventListener("pointermove", (e) => { if (drag) { ox = e.clientX - drag.x; oy = e.clientY - drag.y; apply(); } });
+  stage.addEventListener("pointerup", () => { drag = null; stage.classList.replace("cursor-grabbing", "cursor-grab"); });
+  const center = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+  document.getElementById("plan-zoom-in").addEventListener("click", () => zoomAt(1.3, ...center()));
+  document.getElementById("plan-zoom-out").addEventListener("click", () => zoomAt(1 / 1.3, ...center()));
+  document.getElementById("plan-fit").addEventListener("click", planFit);
+
+  const mode = new URLSearchParams(location.search).get("mode");
+  show(["video", "plan"].includes(mode) ? mode : "3d");
+})();
+</script>
+</body>
+</html>
