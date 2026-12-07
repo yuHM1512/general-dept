@@ -267,42 +267,59 @@ export function Hangers({ t }: { t: number }) {
   );
 }
 
+/** Label card: solid white, near-black bold text, colour bar for the zone kind (2× res for crisp text). */
 function labelTexture(title: string, sub: string | undefined, color: string) {
+  const K = 2; // supersampling
   const c = document.createElement("canvas");
   const g = c.getContext("2d")!;
-  const font1 = "800 64px Segoe UI, Arial";
-  const font2 = "600 34px Segoe UI, Arial";
+  const font1 = `800 ${64 * K}px "Segoe UI", Inter, Arial, sans-serif`;
+  const font2 = `700 ${40 * K}px "Segoe UI", Inter, Arial, sans-serif`;
   g.font = font1;
   let w = g.measureText(title).width;
   if (sub) {
     g.font = font2;
     w = Math.max(w, g.measureText(sub).width);
   }
-  c.width = Math.ceil(w + 64);
-  c.height = sub ? 140 : 100;
-  g.fillStyle = "rgba(255,255,255,0.94)";
+  c.width = Math.ceil(w + 76 * K);
+  c.height = (sub ? 146 : 104) * K;
+  // soft drop shadow so the card separates from busy backgrounds
+  g.fillStyle = "rgba(0,0,0,0.18)";
   g.beginPath();
-  g.roundRect(0, 0, c.width, c.height, 22);
+  g.roundRect(4 * K, 6 * K, c.width - 8 * K, c.height - 8 * K, 20 * K);
   g.fill();
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  g.roundRect(0, 0, c.width - 4 * K, c.height - 6 * K, 20 * K);
+  g.fill();
+  g.strokeStyle = "#c9ced4";
+  g.lineWidth = 2 * K;
+  g.stroke();
   g.fillStyle = color;
-  g.fillRect(0, 0, 12, c.height);
-  g.fillStyle = "#0f1f2e";
+  g.beginPath();
+  g.roundRect(0, 0, 16 * K, c.height - 6 * K, [20 * K, 0, 0, 20 * K]);
+  g.fill();
+  g.fillStyle = "#111418";
   g.font = font1;
   g.textBaseline = "top";
-  g.fillText(title, 34, 14);
+  g.fillText(title, 38 * K, 14 * K);
   if (sub) {
     g.font = font2;
-    g.fillStyle = color;
-    g.fillText(sub, 34, 88);
+    g.fillStyle = "#3a4048";
+    g.fillText(sub, 38 * K, 90 * K);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return { t, aspect: c.width / c.height, h: sub ? 2.6 : 1.9 };
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  return { t, aspect: c.width / c.height, h: sub ? 3.0 : 1.9 };
 }
 
+/** Render layer for screen-space-clean overlays (drawn after post-processing). */
+export const OVERLAY_LAYER = 1;
+
 /** Zone labels (sprites) + translucent floor tint by zone kind. */
-function Overlays({ opacity }: { opacity: number }) {
+function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
   const items = useMemo(() => {
     const zoneItems = ZONES.filter((z) => z.id !== "rai2").map((z) => ({
       r: z.r,
@@ -326,7 +343,7 @@ function Overlays({ opacity }: { opacity: number }) {
     [],
   );
   const spriteMats = useMemo(
-    () => items.map((it) => new THREE.SpriteMaterial({ map: it.t, transparent: true, depthTest: false, depthWrite: false })),
+    () => items.map((it) => new THREE.SpriteMaterial({ map: it.t, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })),
     [items],
   );
   const tintMats = useMemo(
@@ -355,6 +372,7 @@ function Overlays({ opacity }: { opacity: number }) {
           position={[it.r.x, it.y, it.r.z]}
           scale={[it.h * it.aspect, it.h, 1]}
           renderOrder={10}
+          layers={onTop ? OVERLAY_LAYER : 0}
         />
       ))}
     </>
@@ -406,7 +424,7 @@ export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high" 
       <Batches builder={b} />
       <FacadeSign />
       {t !== undefined && <Hangers t={t} />}
-      <Overlays opacity={overlay} />
+      <Overlays opacity={overlay} onTop={fx !== "off"} />
       {fx !== "off" && (
         <>
           <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />

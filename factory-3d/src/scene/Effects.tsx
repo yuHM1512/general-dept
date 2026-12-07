@@ -18,6 +18,8 @@ import {
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { BUILDING } from "./layout";
 
+const OVERLAY_LAYER = 1; // keep in sync with Scene.tsx
+
 export type FxQuality = "high" | "low";
 
 /** Screen-space post-processing stack (driven manually so it also works with Remotion's frameloop="never"). */
@@ -58,6 +60,13 @@ export function PostFX({ quality = "high", vignette = true }: { quality?: FxQual
     gl.getSize(v);
     if (v.x !== composer.inputBuffer.width / gl.getPixelRatio()) composer.setSize(v.x, v.y);
     composer.render(dt);
+    // Labels: drawn last, straight to the screen — no tone mapping, bloom or fog on the text.
+    const auto = gl.autoClear;
+    gl.autoClear = false;
+    camera.layers.set(OVERLAY_LAYER);
+    gl.render(scene, camera);
+    camera.layers.set(0);
+    gl.autoClear = auto;
   }, 1);
   return null;
 }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const FPS = 30;
+export const FPS = 60;
 export const DURATION_S = 60;
 
 // ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ export const DRONE_KEYS: Key[] = [
   { t: 46, pos: [25, 3.6, -12], look: [25, 1.5, 0] },
   { t: 50, pos: [25, 3.6, 4], look: [25, 1.2, 14] },
   // 7. Bay lên xuyên mái, kết bằng toàn cảnh
-  { t: 53, pos: [26, 10, 16], look: [20, 0, 4] },
+  { t: 53, pos: [26, 10, 16], look: [26, 0, 24] },
   { t: 56.5, pos: [10, 32, 48], look: [2, 0, 0] },
   { t: 60, pos: [-6, 50, 60], look: [2, 0, -5] },
 ];
@@ -72,14 +72,128 @@ function monotone(xs: number[], ys: number[]) {
 
 const posCurve = new THREE.CatmullRomCurve3(DRONE_KEYS.map((k) => new THREE.Vector3(...k.pos)), false, "centripetal");
 const lookCurve = new THREE.CatmullRomCurve3(DRONE_KEYS.map((k) => new THREE.Vector3(...k.look)), false, "centripetal");
-const timeToU = monotone(
+const keyToU = monotone(
   DRONE_KEYS.map((k) => k.t),
   DRONE_KEYS.map((_, i) => i / (DRONE_KEYS.length - 1)),
 );
 
-export function droneAt(t: number) {
+/**
+ * Smooth timing: the key times only set the pacing *intent*. We measure "effort" along the
+ * path (metres moved + metres-equivalent of turning), take the speed implied by the keys,
+ * low-pass it (Gaussian, σ = 1.2 s) and integrate again → no speed jumps at key boundaries,
+ * and the drone naturally slows down while it turns. Precomputed once.
+ */
+const timeToU = (() => {
+  const N = 4000; // path samples
+  const TURN_M_PER_RAD = 10; // how many metres of travel one radian of turning "costs"
+  const us: number[] = [];
+  const effort: number[] = [0];
+  let pPrev = posCurve.getPoint(0);
+  let dPrev = lookCurve.getPoint(0).sub(pPrev).normalize();
+  us.push(0);
+  for (let i = 1; i <= N; i++) {
+    const u = i / N;
+    const p = posCurve.getPoint(u);
+    const d = lookCurve.getPoint(u).sub(p).normalize();
+    effort.push(effort[i - 1] + p.distanceTo(pPrev) + dPrev.angleTo(d) * TURN_M_PER_RAD);
+    us.push(u);
+    pPrev = p;
+    dPrev = d;
+  }
+  const uToEffort = (u: number) => {
+    const f = Math.min(N, Math.max(0, u * N));
+    const i = Math.floor(f);
+    return i >= N ? effort[N] : effort[i] + (effort[i + 1] - effort[i]) * (f - i);
+  };
+  // effort speed implied by the key times
+  const STEP = 1 / 240;
+  const M = Math.round(DURATION_S / STEP);
+  const raw: number[] = [];
+  for (let j = 0; j < M; j++) {
+    const a = uToEffort(keyToU(j * STEP));
+    const b = uToEffort(keyToU((j + 1) * STEP));
+    raw.push((b - a) / STEP);
+  }
+  // Gaussian low-pass with zero-speed padding at both ends (gentle start/stop)
+  const sigma = 1.2 / STEP;
+  const R = Math.ceil(sigma * 3);
+  const kern: number[] = [];
+  for (let k = -R; k <= R; k++) kern.push(Math.exp(-(k * k) / (2 * sigma * sigma)));
+  const ksum = kern.reduce((x, y) => x + y, 0);
+  const smooth: number[] = [];
+  for (let j = 0; j < M; j++) {
+    let acc = 0;
+    for (let k = -R; k <= R; k++) {
+      const q = j + k;
+      if (q >= 0 && q < M) acc += raw[q] * kern[k + R];
+    }
+    // taper the very ends to exactly zero speed
+    const edge = Math.min(1, Math.min(j, M - 1 - j) / (1.6 / STEP));
+    smooth.push((acc / ksum) * (edge * edge * (3 - 2 * edge)));
+  }
+  // integrate, rescale to the full path, then map effort → u
+  const cum: number[] = [0];
+  for (let j = 0; j < M; j++) cum.push(cum[j] + smooth[j] * STEP);
+  const scale = effort[N] / cum[M];
+  let cursor = 0;
+  const table: number[] = [];
+  for (let j = 0; j <= M; j++) {
+    const e = cum[j] * scale;
+    while (cursor < N && effort[cursor + 1] < e) cursor++;
+    const e0 = effort[cursor];
+    const e1 = effort[Math.min(N, cursor + 1)];
+    const f = e1 > e0 ? (e - e0) / (e1 - e0) : 0;
+    table.push((cursor + Math.min(1, Math.max(0, f))) / N);
+  }
+  return (t: number) => {
+    const f = Math.min(M, Math.max(0, t / STEP));
+    const i = Math.floor(f);
+    return i >= M ? table[M] : table[i] + (table[i + 1] - table[i]) * (f - i);
+  };
+})();
+
+/** Raw path sample (before the final smoothing). */
+function rawAt(t: number) {
   const u = timeToU(t);
   return { pos: posCurve.getPoint(u), look: lookCurve.getPoint(u) };
+}
+
+/**
+ * Final pass: Gaussian-smooth the sampled trajectory (σ = 0.25 s) to remove the tiny
+ * velocity kinks Catmull-Rom leaves at every key. Sampled at 240 Hz, linearly interpolated.
+ */
+const smoothPath = (() => {
+  const HZ = 240;
+  const M = DURATION_S * HZ;
+  const raw = Array.from({ length: M + 1 }, (_, i) => rawAt(i / HZ));
+  const sigma = 0.25 * HZ;
+  const R = Math.ceil(sigma * 3);
+  const w = Array.from({ length: 2 * R + 1 }, (_, k) => Math.exp(-((k - R) ** 2) / (2 * sigma * sigma)));
+  const pos: THREE.Vector3[] = [];
+  const look: THREE.Vector3[] = [];
+  for (let i = 0; i <= M; i++) {
+    const p = new THREE.Vector3();
+    const l = new THREE.Vector3();
+    let ws = 0;
+    for (let k = -R; k <= R; k++) {
+      const q = Math.min(M, Math.max(0, i + k)); // clamp → endpoints stay put
+      const wk = w[k + R];
+      p.addScaledVector(raw[q].pos, wk);
+      l.addScaledVector(raw[q].look, wk);
+      ws += wk;
+    }
+    pos.push(p.divideScalar(ws));
+    look.push(l.divideScalar(ws));
+  }
+  return { HZ, M, pos, look };
+})();
+
+export function droneAt(t: number) {
+  const { HZ, M, pos, look } = smoothPath;
+  const f = Math.min(M, Math.max(0, t * HZ));
+  const i = Math.min(M - 1, Math.floor(f));
+  const k = f - i;
+  return { pos: pos[i].clone().lerp(pos[i + 1], k), look: look[i].clone().lerp(look[i + 1], k) };
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +210,7 @@ function keyed(t: number, ts: number[], vs: number[]) {
 
 /** Mái + trần: 1 = hiện, 0 = ẩn. */
 export const roofOpacity = (t: number) =>
-  keyed(t, [0, 8, 11, 21, 24.5, 49.6, 51.4, 60], [1, 1, 0, 0, 1, 1, 0, 0]);
+  keyed(t, [0, 8, 11, 21, 24.5, 48.2, 49.7, 60], [1, 1, 0, 0, 1, 1, 0, 0]);
 
 /** Nhãn khu vực + phủ màu sàn theo loại khu. */
 export const overlayOpacity = (t: number) =>
