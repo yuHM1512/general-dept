@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
+import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Batches, Builder, rng } from "./builder";
-import { FADE_KEYS, mats, signTexture, tileTexture } from "./materials";
+import { safeNormals, Batches, Builder, rng } from "./builder";
+import { FADE_KEYS, mats, signTexture, tileRoughness, tileTexture } from "./materials";
 import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
 import { buildExterior, buildRoof, buildShell } from "./kit/building";
 import { flatLine, hangerLane, laneRail, packing, RAIL_GAP, RAIL_Y, spreading } from "./kit/lines";
@@ -58,7 +59,7 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
   }, [gl, scene]);
   const sky = useMemo(() => {
     const s = new Sky();
-    s.scale.setScalar(4500);
+    s.scale.setScalar(1500);
     const u = s.material.uniforms;
     u.turbidity.value = 5;
     u.rayleigh.value = 1.4;
@@ -71,7 +72,7 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
   return (
     <>
       <primitive object={sky} />
-      <hemisphereLight args={["#d6e4ff", "#8c7b62", 1.15]} />
+      <hemisphereLight args={["#eef2f6", "#8c7b62", 1.15]} />
       <directionalLight
         castShadow
         position={sun}
@@ -93,11 +94,14 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
 
 function Floors() {
   const floorMat = useMemo(() => {
-    const t = tileTexture("#c9b9a6", "#a8998a", 4);
-    t.repeat.set(BUILDING.w / 2.4, BUILDING.d / 2.4);
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05 });
+    // 60 cm beige ceramic tiles (as in the photos); 4 tiles per texture → 2.4 m repeat
+    const t = tileTexture("#bba390", "#9c8877", 4, 11, 1);
+    const r = tileRoughness(4, 11);
+    for (const x of [t, r]) x.repeat.set(BUILDING.w / 2.4, BUILDING.d / 2.4);
+    return new THREE.MeshStandardMaterial({ map: t, roughnessMap: r, roughness: 1, metalness: 0.0, envMapIntensity: 0.3 });
   }, []);
-  const aisleTex = useMemo(() => tileTexture("#c7c8c6", "#a3a5a6", 2), []);
+  const aisleTex = useMemo(() => tileTexture("#c3ae9c", "#a28f7f", 2, 23, 1.4), []);
+  const aisleRough = useMemo(() => tileRoughness(2, 23), []);
   return (
     <>
       <mesh rotation-x={-Math.PI / 2} position={[BUILDING.x, 0.002, BUILDING.z]} receiveShadow material={floorMat}>
@@ -109,12 +113,15 @@ function Floors() {
       </mesh>
       {AISLES.map((r, i) => {
         const t = aisleTex.clone();
-        t.repeat.set(r.w / 1.2, r.d / 1.2);
-        t.needsUpdate = true;
+        const rm = aisleRough.clone();
+        for (const x of [t, rm]) {
+          x.repeat.set(r.w / 1.2, r.d / 1.2);
+          x.needsUpdate = true;
+        }
         return (
           <mesh key={i} rotation-x={-Math.PI / 2} position={[r.x, 0.006, r.z]} receiveShadow>
             <planeGeometry args={[r.w, r.d]} />
-            <meshStandardMaterial map={t} roughness={0.3} metalness={0.05} />
+            <meshStandardMaterial map={t} roughnessMap={rm} roughness={1} metalness={0} envMapIntensity={0.3} />
           </mesh>
         );
       })}
@@ -144,24 +151,44 @@ function hangerGeometry() {
   jawL.translate(-0.15, -0.045, 0);
   const jawR = jawL.clone();
   jawR.translate(0.3, 0, 0);
-  return mergeGeometries([bar, hook, stem, jawL, jawR])!;
+  return safeNormals(mergeGeometries([bar, hook, stem, jawL, jawR])!);
 }
 
 function garmentGeometry() {
-  // cut pieces of a jacket: body panel, two sleeves, collar band
-  const body = new THREE.BoxGeometry(0.38, 0.52, 0.022);
-  body.translate(0, -0.34, 0);
-  const sl = new THREE.BoxGeometry(0.11, 0.42, 0.02);
-  sl.translate(0, -0.21, 0);
-  const sL = sl.clone();
-  sL.rotateZ(-0.22);
-  sL.translate(-0.17, -0.09, 0.012);
-  const sR = sl.clone();
-  sR.rotateZ(0.22);
-  sR.translate(0.17, -0.09, 0.012);
-  const collar = new THREE.BoxGeometry(0.2, 0.05, 0.026);
-  collar.translate(0, -0.1, 0);
-  return mergeGeometries([body, sL, sR, collar])!;
+  // Jacket hanging from the clamp: shoulders, set-in sleeves, flared hem; soft (bevelled) cloth.
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.07, 0);
+  sh.quadraticCurveTo(0, -0.03, 0.07, 0); // neckline
+  sh.lineTo(0.19, -0.04); // shoulder
+  sh.lineTo(0.27, -0.36); // sleeve outer
+  sh.lineTo(0.2, -0.38); // cuff
+  sh.lineTo(0.165, -0.16); // underarm
+  sh.quadraticCurveTo(0.17, -0.42, 0.2, -0.66); // side seam, slight flare
+  sh.quadraticCurveTo(0, -0.69, -0.2, -0.66); // hem
+  sh.quadraticCurveTo(-0.17, -0.42, -0.165, -0.16);
+  sh.lineTo(-0.2, -0.38);
+  sh.lineTo(-0.27, -0.36);
+  sh.lineTo(-0.19, -0.04);
+  sh.lineTo(-0.07, 0);
+  const g = new THREE.ExtrudeGeometry(sh, {
+    depth: 0.02,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.012,
+    bevelSegments: 3,
+    curveSegments: 6,
+  });
+  g.translate(0, -0.07, -0.01);
+  // gentle body volume: bulge the middle of the panel
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const k = Math.max(0, 1 - Math.abs(x) / 0.2) * Math.min(1, Math.max(0, (-y - 0.1) / 0.3));
+    pos.setZ(i, z * (1 + k * 1.6));
+  }
+  return safeNormals(g);
 }
 
 /** Pink clamp hangers carrying cut garment pieces around each rail loop. */
@@ -364,10 +391,12 @@ type WorldProps = {
   /** Animation time (s) for the hangers; omit to render hangers yourself. */
   t?: number;
   shadowSize?: number;
+  /** Realism pass (AO, bloom, glossy floor, haze). */
+  fx?: FxQuality | "off";
 };
 
 /** The whole XN2 factory, independent of Remotion (used by the video and the web viewer). */
-export function FactoryWorld({ roof, overlay, t, shadowSize = 4096 }: WorldProps) {
+export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high" }: WorldProps) {
   const b = useMemo(buildStatic, []);
   useLayoutEffect(() => applyRoofOpacity(roof), [roof]);
   return (
@@ -378,6 +407,13 @@ export function FactoryWorld({ roof, overlay, t, shadowSize = 4096 }: WorldProps
       <FacadeSign />
       {t !== undefined && <Hangers t={t} />}
       <Overlays opacity={overlay} />
+      {fx !== "off" && (
+        <>
+          <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />
+          <DepthHaze />
+          {/*POST*/}<PostFX quality={fx} />
+        </>
+      )}
     </>
   );
 }

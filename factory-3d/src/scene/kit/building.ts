@@ -73,8 +73,8 @@ export function buildShell(b: Builder, rnd: Rnd) {
   const south = doorOpenings(DOORS_SOUTH);
 
   // Floor plinth band outside the building (concrete base).
-  b.on("plinth", BUILDING.x, -0.05, BUILDING.z, BUILDING.w + 0.7, 0.06, BUILDING.d + 0.7);
-  b.on("plinth", ANNEX.x + 0.2, -0.05, ANNEX.z, ANNEX.w + 0.7, 0.06, ANNEX.d + 0.7);
+  b.on("plinth", BUILDING.x, -0.065, BUILDING.z, BUILDING.w + 0.7, 0.06, BUILDING.d + 0.7);
+  b.on("plinth", ANNEX.x + 0.2, -0.065, ANNEX.z, ANNEX.w + 0.7, 0.06, ANNEX.d + 0.7);
 
   // Exterior walls
   wall(b, "wallExt", "x", z0, x0, x1, PARAPET_H, T, north);
@@ -88,6 +88,20 @@ export function buildShell(b: Builder, rnd: Rnd) {
   wall(b, "wallExt", "z", A.x1, A.z0, A.z1, PARAPET_H, T);
   // Annex partitions between rooms
   for (const py of [339, 425, 529, 610]) wall(b, "wall", "x", Z(py), x1, A.x1, WALL_H, 0.15);
+
+  // Interior wainscot: glazed white tiles on the inside face of the outer walls
+  const TH = 1.9;
+  const inset = T / 2 + 0.012;
+  wall(b, "wallTile", "x", z0 + inset, x0 + T / 2, x1 - T / 2, TH, 0.02, north);
+  wall(b, "wallTile", "x", z1 - inset, x0 + T / 2, x1 - T / 2, TH, 0.02, south);
+  wall(b, "wallTile", "z", x0 + inset, z0 + T / 2, z1 - T / 2, TH, 0.02);
+  wall(b, "wallTile", "z", x1 - inset, z0 + T / 2, z1 - T / 2, TH, 0.02, annexDoors);
+
+  // contact darkening where walls meet the floor
+  b.shadow(BUILDING.x, z0 + T / 2 + 0.1, BUILDING.w, 0.6);
+  b.shadow(BUILDING.x, z1 - T / 2 - 0.1, BUILDING.w, 0.6);
+  b.shadow(x0 + T / 2 + 0.1, BUILDING.z, 0.6, BUILDING.d);
+  b.shadow(x1 - T / 2 - 0.1, BUILDING.z, 0.6, BUILDING.d);
 
   windows(b, "x", z0, x0, x1, T, north);
   windows(b, "x", z1, x0, x1, T, south);
@@ -125,6 +139,7 @@ export function buildShell(b: Builder, rnd: Rnd) {
   for (const px of COLUMN_XS)
     for (const pz of COLUMN_ZS) {
       b.on("column", X(px), 0, Z(pz), 0.6, WALL_H, 0.6);
+      b.shadow(X(px), Z(pz), 1.3, 1.3);
       if (rnd() < 0.5) fireExtinguisher(b, X(px) + 0.4, Z(pz) + 0.2);
     }
 }
@@ -146,12 +161,33 @@ export function buildRoof(b: Builder, rnd: Rnd) {
   b.box("ceiling", BUILDING.x, WALL_H - 0.02, BUILDING.z, BUILDING.w - 0.32, 0.03, BUILDING.d - 0.32);
   b.box("ceiling", ANNEX.x, WALL_H - 0.02, ANNEX.z, ANNEX.w - 0.32, 0.03, ANNEX.d - 0.32);
   const { x0, x1, z0, z1 } = edges(BUILDING);
+  const top = WALL_H - 0.035;
+  // Concrete beam grid (photos: deep downstand beams between columns + secondary beams)
+  for (const px of COLUMN_XS) b.box("ceiling", X(px), top - 0.3, BUILDING.z, 0.4, 0.6, BUILDING.d - 0.4);
+  for (const pz of [...COLUMN_ZS, 245, 764]) b.box("ceiling", BUILDING.x, top - 0.3, Z(pz), BUILDING.w - 0.4, 0.6, 0.4);
+  for (let x = x0 + 3.6; x < x1 - 1; x += 3.6) b.box("ceiling", x, top - 0.16, BUILDING.z, 0.24, 0.32, BUILDING.d - 0.4);
+
+  // Twin-tube fluorescent battens on drop rods, in long rows (as in the photos)
   for (let z = z0 + 1.6; z < z1 - 1; z += 2.6)
-    for (let x = x0 + 3; x < x1 - 2; x += 2.4) b.box("ceilLight", x, 3.95, z, 1.2, 0.05, 0.09);
-  for (const z of [-12.4, 1.3, 13.6]) b.cylX("ceilPipe", BUILDING.x, 4.32, z, 0.06, BUILDING.w - 0.6);
-  for (const x of [-30, -6, 18, 38]) b.cylZ("ceilPipe", x, 4.25, BUILDING.z, 0.05, BUILDING.d - 0.6);
-  for (const z of [-6.6, 7.8]) b.cylX("ceilDuct", BUILDING.x, 4.18, z, 0.17, BUILDING.w - 0.6);
-  for (const z of [-9.5, 4.5, 16.5]) b.box("ceilDuct", BUILDING.x, 4.2, z, BUILDING.w - 0.6, 0.12, 0.35);
+    for (let x = x0 + 3; x < x1 - 2; x += 2.4) {
+      b.box("ceilDuct", x, 3.47, z, 1.24, 0.045, 0.14); // reflector housing
+      b.box("ceilLight", x, 3.43, z - 0.035, 1.2, 0.03, 0.03);
+      b.box("ceilLight", x, 3.43, z + 0.035, 1.2, 0.03, 0.03);
+      for (const s of [-0.5, 0.5]) b.box("ceilDuct", x + s, (3.5 + top) / 2, z, 0.012, top - 3.5, 0.012);
+    }
+
+  // Fire sprinkler network: red mains, branches every ~3.2 m with drop heads
+  for (const z of [-12.4, 1.3, 13.6]) b.cylX("ceilPipe", BUILDING.x, 4.05, z, 0.075, BUILDING.w - 0.6);
+  for (let x = x0 + 2; x < x1 - 1; x += 3.2) {
+    b.cylZ("ceilPipe", x, 3.98, BUILDING.z, 0.03, BUILDING.d - 1.2);
+    for (let z = z0 + 2.4; z < z1 - 1.5; z += 3.4) {
+      b.box("ceilPipe", x, 3.9, z, 0.025, 0.16, 0.025);
+      b.box("ceilDuct", x, 3.81, z, 0.06, 0.02, 0.06);
+    }
+  }
+  // Silver spiral ducts (photos) + cable trays
+  for (const z of [-6.6, 7.8]) b.cylX("ceilDuct", BUILDING.x, 3.92, z, 0.2, BUILDING.w - 0.6);
+  for (const z of [-9.5, 4.5, 16.5]) b.box("ceilDuct", BUILDING.x, 3.75, z, BUILDING.w - 0.6, 0.08, 0.32);
 }
 
 export function buildExterior(b: Builder, rnd: Rnd) {

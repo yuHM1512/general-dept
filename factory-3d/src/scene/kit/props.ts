@@ -8,6 +8,7 @@ export { seated, standing, sewTable } from "./people";
 /** Cart for semi-finished goods (BTP) — white side panels, shelves, garment piles. */
 export function btpTrolley(b: Builder, x: number, z: number, rnd: Rnd, along: Axis = "x") {
   const [w, d] = along === "x" ? [1.25, 0.65] : [0.65, 1.25];
+  b.shadow(x, z, w + 0.5, d + 0.5);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.on("steel", x + (sx * w) / 2, 0.12, z + (sz * d) / 2, 0.04, 1.0, 0.04);
   for (const y of [0.25, 0.65, 1.08]) b.on("steel", x, y, z, w, 0.03, d);
   if (along === "x") b.on("cabinet", x - w / 2, 0.15, z, 0.03, 0.95, d);
@@ -21,6 +22,7 @@ export function btpTrolley(b: Builder, x: number, z: number, rnd: Rnd, along: Ax
 /** Cart with blue baskets (photo: line-head cart). */
 export function basketCart(b: Builder, x: number, z: number, along: Axis = "x") {
   const [w, d] = along === "x" ? [1.1, 0.55] : [0.55, 1.1];
+  b.shadow(x, z, w + 0.5, d + 0.5);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.on("steel", x + (sx * w) / 2, 0.1, z + (sz * d) / 2, 0.035, 0.78, 0.035);
   b.on("cabinet", x, 0.86, z, w + 0.04, 0.04, d + 0.04);
   for (const y of [0.15, 0.48]) {
@@ -33,6 +35,7 @@ export function basketCart(b: Builder, x: number, z: number, along: Axis = "x") 
 export function shelfUnit(b: Builder, x: number, z: number, along: Axis, len: number, rnd: Rnd, h = 2.0) {
   const depth = 0.55;
   const [w, d] = along === "x" ? [len, depth] : [depth, len];
+  b.shadow(x, z, w + 0.4, d + 0.45);
   const n = Math.max(2, Math.round(len / 1.1) + 1);
   for (let i = 0; i < n; i++) {
     const t = -len / 2 + (len * i) / (n - 1);
@@ -61,6 +64,7 @@ export function shelfUnit(b: Builder, x: number, z: number, along: Axis, len: nu
 
 export function pallet(b: Builder, x: number, z: number, along: Axis = "x") {
   b.on("pallet", x, 0, z, along === "x" ? 1.2 : 1.0, 0.14, along === "x" ? 1.0 : 1.2);
+  b.shadow(x, z, 1.6, 1.6);
 }
 
 export function cartonStack(b: Builder, x: number, z: number, rnd: Rnd, layers = 3) {

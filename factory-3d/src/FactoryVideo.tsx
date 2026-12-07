@@ -24,7 +24,7 @@ export function FactoryVideo() {
         width={width}
         height={height}
         shadows
-        camera={{ fov: 50, near: 0.1, far: 6000, position: [-98, 13, 82] }}
+        camera={{ fov: 50, near: 0.25, far: 1800, position: [-98, 13, 82] }}
         gl={{ antialias: true, preserveDrawingBuffer: true }}
         onCreated={({ gl }) => {
           gl.toneMappingExposure = 0.85;

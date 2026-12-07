@@ -19,7 +19,7 @@ export const VIEWS: Record<string, View> = {
   storage: { pos: [-28, 9, 24], target: [-38, 0, 6], roof: false, labels: true },
 };
 
-export type ViewerState = { roof: boolean; labels: boolean; autoRotate: boolean; animate: boolean; view: string };
+export type ViewerState = { roof: boolean; labels: boolean; autoRotate: boolean; animate: boolean; view: string; hq: boolean };
 
 function Controls({ view, nonce, autoRotate }: { view: View; nonce: number; autoRotate: boolean }) {
   const camera = useThree((s) => s.camera);
@@ -130,8 +130,8 @@ function Viewer({ initial, register, onChange, onReady }: {
   return (
     <Canvas
       shadows
-      dpr={[1, 1.75]}
-      camera={{ fov: 50, near: 0.1, far: 6000, position: view.pos }}
+      dpr={state.hq ? [1, 1.75] : [1, 1.25]}
+      camera={{ fov: 50, near: 0.25, far: 1800, position: view.pos }}
       gl={{ antialias: true }}
       onCreated={({ gl }) => {
         gl.toneMappingExposure = 0.85;
@@ -140,7 +140,7 @@ function Viewer({ initial, register, onChange, onReady }: {
       }}
       style={{ width: "100%", height: "100%", touchAction: "none" }}
     >
-      <FactoryWorld roof={initial.roof ? 1 : 0} overlay={state.labels ? 1 : 0} shadowSize={2048} />
+      <FactoryWorld roof={initial.roof ? 1 : 0} overlay={state.labels ? 1 : 0} shadowSize={state.hq ? 2048 : 1024} fx={state.hq ? "high" : "low"} />
       <RoofFader on={state.roof} />
       <LiveHangers running={state.animate} />
       <Controls view={view} nonce={nonce} autoRotate={state.autoRotate} />
@@ -159,6 +159,8 @@ export function mount(
     labels: v.labels,
     autoRotate: false,
     animate: true,
+    // high quality by default; weak office PCs (≤ 4 threads) start in the light mode
+    hq: (navigator.hardwareConcurrency ?? 8) > 4,
   };
   let api: Api | null = null;
   const queue: Partial<ViewerState>[] = [];

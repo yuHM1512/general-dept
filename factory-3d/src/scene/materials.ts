@@ -63,19 +63,76 @@ export function signTexture(title: string, sub: string) {
   });
 }
 
-export function tileTexture(base: string, grout: string, tiles = 4) {
-  const t = canvasTexture(512, 512, (g) => {
+/** Deterministic PRNG for textures. */
+function trng(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Ceramic tile texture with per-tile tone variation, scuffs and grout. */
+export function tileTexture(base: string, grout: string, tiles = 4, seed = 7, wear = 1) {
+  const r = trng(seed);
+  const t = canvasTexture(1024, 1024, (g) => {
+    const step = 1024 / tiles;
     g.fillStyle = base;
-    g.fillRect(0, 0, 512, 512);
-    // subtle per-tile shade variation, deterministic
-    const step = 512 / tiles;
+    g.fillRect(0, 0, 1024, 1024);
     for (let i = 0; i < tiles; i++)
       for (let j = 0; j < tiles; j++) {
-        const v = ((i * 7 + j * 13) % 5) / 5;
-        g.fillStyle = `rgba(255,255,255,${0.02 + v * 0.05})`;
+        const v = r();
+        g.fillStyle = v < 0.5 ? `rgba(255,255,255,${0.03 + v * 0.08})` : `rgba(60,40,30,${(v - 0.5) * 0.09})`;
         g.fillRect(i * step, j * step, step, step);
+        // soft scuffs / foot traffic
+        for (let k = 0; k < 6 * wear; k++) {
+          const x = i * step + r() * step;
+          const y = j * step + r() * step;
+          const rad = 6 + r() * 40;
+          const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+          gr.addColorStop(0, `rgba(70,55,45,${0.05 * wear})`);
+          gr.addColorStop(1, "rgba(70,55,45,0)");
+          g.fillStyle = gr;
+          g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        }
       }
     g.strokeStyle = grout;
+    g.lineWidth = 5;
+    for (let i = 0; i <= tiles; i++) {
+      g.beginPath();
+      g.moveTo(i * step, 0);
+      g.lineTo(i * step, 1024);
+      g.moveTo(0, i * step);
+      g.lineTo(1024, i * step);
+      g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Roughness map matching tileTexture: glossy glaze, rough grout and patchy wear. */
+export function tileRoughness(tiles = 4, seed = 7) {
+  const r = trng(seed + 1);
+  const t = canvasTexture(512, 512, (g) => {
+    const step = 512 / tiles;
+    g.fillStyle = "rgb(150,150,150)";
+    g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 60; k++) {
+      const x = r() * 512;
+      const y = r() * 512;
+      const rad = 20 + r() * 70;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      const c = 150 + Math.round(r() * 90);
+      gr.addColorStop(0, `rgba(${c},${c},${c},0.6)`);
+      gr.addColorStop(1, `rgba(${c},${c},${c},0)`);
+      g.fillStyle = gr;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    g.strokeStyle = "rgb(235,235,235)";
     g.lineWidth = 4;
     for (let i = 0; i <= tiles; i++) {
       g.beginPath();
@@ -86,7 +143,49 @@ export function tileTexture(base: string, grout: string, tiles = 4) {
       g.stroke();
     }
   });
+  t.colorSpace = THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Map a texture by world position (x+z, y) so tiles keep their size on stretched instanced boxes. */
+function worldMapped(m: THREE.MeshStandardMaterial, metres: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTileScale = { value: 1 / metres };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWorldP;")
+      .replace(
+        "#include <worldpos_vertex>",
+        `#include <worldpos_vertex>
+        vec4 wp4 = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wp4 = instanceMatrix * wp4;
+        #endif
+        vWorldP = (modelMatrix * wp4).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWorldP;\nuniform float uTileScale;")
+      .replace(
+        "#include <map_fragment>",
+        `vec4 sampledDiffuseColor = texture2D(map, vec2(vWorldP.x + vWorldP.z, vWorldP.y) * uTileScale);
+        diffuseColor *= sampledDiffuseColor;`,
+      );
+  };
+  m.customProgramCacheKey = () => `world-${metres}`;
+  return m;
+}
+
+/** Soft radial blob used for baked contact shadows. */
+function contactTexture() {
+  const t = canvasTexture(128, 128, (g) => {
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,1)");
+    gr.addColorStop(0.45, "rgba(255,255,255,0.55)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 128);
+  });
+  t.colorSpace = THREE.NoColorSpace;
   return t;
 }
 
@@ -94,15 +193,26 @@ function createMaterials() {
   const dash = dashboardTexture();
   return {
     tint: std("#ffffff"),
+    contact: new THREE.MeshBasicMaterial({
+      color: "#1d1712",
+      alphaMap: contactTexture(),
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    }),
     wall: std("#eef0ec", { roughness: 0.92 }),
     wallExt: std("#e7e3da", { roughness: 0.95 }),
+    // white glazed wall tiles up to ~1.9 m (photos), 4 tiles per 1.2 m
+    wallTile: worldMapped(std("#ffffff", { map: tileTexture("#f1f2f0", "#cfd3d3", 4, 31, 0.25), roughness: 0.22 }), 1.2),
     plinth: std("#8f969c"),
     trim: std("#9aa3ab", { metalness: 0.3, roughness: 0.5 }),
     column: std("#f6f6f3"),
     core: std("#5d6268"),
     glass: std("#4f6f84", { roughness: 0.12, metalness: 0.55 }),
     shutter: std("#aab2ba", { metalness: 0.5, roughness: 0.45 }),
-    alu: std("#cfd4d9", { roughness: 0.32, metalness: 0.75 }),
+    alu: std("#a9b0b7", { roughness: 0.38, metalness: 0.55, envMapIntensity: 0.6 }),
     steel: std("#8d949b", { roughness: 0.45, metalness: 0.6 }),
     tableTop: std("#f1ede4", { roughness: 0.6 }),
     wood: std("#c9a678"),
@@ -153,7 +263,7 @@ function createMaterials() {
     neighborRoof: std("#7f8a93"),
     // Roof & ceiling fade together when the camera rises above the building.
     roof: std("#cfcac0", { roughness: 0.95, transparent: true }),
-    ceiling: std("#e9ebec", { roughness: 0.9, emissive: new THREE.Color("#c9ccd0"), emissiveIntensity: 0.55, transparent: true }),
+    ceiling: std("#e4e6e7", { roughness: 0.92, emissive: new THREE.Color("#c9ccd0"), emissiveIntensity: 0.28, transparent: true }),
     roofUnit: std("#a9adb1", { metalness: 0.4, roughness: 0.5, transparent: true }),
     ceilLight: new THREE.MeshStandardMaterial({
       color: "#ffffff",
@@ -173,4 +283,4 @@ let cache: Mats | null = null;
 export const mats = (): Mats => (cache ??= createMaterials());
 
 export const FADE_KEYS: MatKey[] = ["roof", "ceiling", "roofUnit", "ceilLight", "ceilPipe", "ceilDuct"];
-export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "grass", "asphalt", "concrete", "yellow", "tvScreen", "led"]);
+export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "contact", "grass", "asphalt", "concrete", "yellow", "tvScreen", "led"]);
