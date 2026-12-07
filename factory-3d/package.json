@@ -10,7 +10,8 @@
     "still": "remotion still XN2Flythrough out/still.png",
     "typecheck": "tsc --noEmit",
     "build:web": "esbuild web/viewer.tsx --bundle --minify --format=iife --target=es2020 --jsx=automatic --legal-comments=none --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../static/3d/xn2-viewer.js",
-    "build:video-web": "remotion ffmpeg -y -i out/xn2-flythrough.mp4 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -movflags +faststart -an ../static/3d/xn2-flythrough.mp4"
+    "build:video-web": "remotion ffmpeg -y -i out/xn2-flythrough.mp4 -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -movflags +faststart -an ../static/3d/xn2-flythrough.mp4",
+    "build:plan": "esbuild scripts/plan.ts --bundle --platform=node --format=cjs --outfile=out/plan.cjs --log-level=warning && node out/plan.cjs ../static/3d/xn2-plan.svg"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
@@ -22,6 +23,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

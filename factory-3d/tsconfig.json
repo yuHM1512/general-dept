@@ -10,5 +10,5 @@
     "esModuleInterop": true,
     "lib": ["DOM", "ES2022"]
   },
-  "include": ["src", "web", "remotion.config.ts"]
+  "include": ["src", "web", "scripts", "remotion.config.ts"]
 }

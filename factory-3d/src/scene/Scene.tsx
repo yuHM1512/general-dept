@@ -6,7 +6,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Batches, Builder, rng } from "./builder";
 import { FADE_KEYS, mats, signTexture, tileTexture } from "./materials";
-import { AISLES, ANNEX, BUILDING, edges, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
+import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
 import { buildExterior, buildRoof, buildShell } from "./kit/building";
 import { flatLine, hangerLane, laneRail, packing, RAIL_GAP, RAIL_Y, spreading } from "./kit/lines";
 import { serviceRooms, storageAreas } from "./kit/areas";
@@ -22,9 +22,7 @@ function buildStatic() {
   buildRoof(b, rnd);
   for (const l of LANES) hangerLane(b, l, rnd);
   const z = (id: string) => ZONES.find((q) => q.id === id)!.r;
-  flatLine(b, z("t6"), "z", 2, rnd);
-  flatLine(b, z("t28bet"), "z", 1, rnd);
-  flatLine(b, z("maybet"), "x", 2, rnd);
+  for (const f of FLAT_LINES) flatLine(b, z(f.zone), f.axis, f.rows, rnd);
   spreading(b, z("rai1"), rnd);
   spreading(b, z("rai2"), rnd);
   packing(b, z("bobao"), rnd);

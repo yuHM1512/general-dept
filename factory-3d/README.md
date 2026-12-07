@@ -11,6 +11,9 @@ npm install
 npm run dev            # Remotion Studio trên trình duyệt: xem, tua timeline từng frame
 npm run render         # xuất out/xn2-flythrough.mp4 (1920×1080, 30fps, 60s — ~9 phút)
 npm run render:draft   # bản nháp 960×540
+npm run build:web      # bundle viewer 3D cho portal → ../static/3d/xn2-viewer.js
+npm run build:plan     # mặt bằng 2D (SVG) từ layout.ts → ../static/3d/xn2-plan.svg
+npm run build:video-web  # nén video cho portal → ../static/3d/xn2-flythrough.mp4
 npx remotion still XN2Flythrough out/f.png --frame=450   # chụp 1 frame
 ```
 

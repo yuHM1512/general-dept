@@ -116,7 +116,8 @@ Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi st
 
 Project Node **riêng** (Remotion + three.js/React Three Fiber) — runtime FastAPI không cần Node.
 Output đã build được commit vào `static/3d/`: `xn2-viewer.js` (bundle viewer, global `XN2Viewer.mount`),
-`xn2-flythrough.mp4`, `xn2-poster.jpg`. Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer),
+`xn2-flythrough.mp4`, `xn2-poster.jpg`, `xn2-plan.svg` (mặt bằng 2D sinh từ cùng `layout.ts`).
+Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer), `npm run build:plan` (mặt bằng 2D),
 `npm run render && npm run build:video-web` (video). Chi tiết: `factory-3d/README.md`.
 
 ## Database

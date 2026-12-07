@@ -23,6 +23,7 @@ class FactoryModel:
     viewer_js: str  # file trong static/3d (bundle three.js build từ factory-3d/)
     video: str
     poster: str
+    plan: str  # mặt bằng 2D (SVG sinh từ cùng layout với 3D)
 
 
 # Danh sách mô hình 3D nhà xưởng — thêm xí nghiệp mới ở đây.
@@ -34,6 +35,7 @@ FACTORY_MODELS: list[FactoryModel] = [
         viewer_js="xn2-viewer.js",
         video="xn2-flythrough.mp4",
         poster="xn2-poster.jpg",
+        plan="xn2-plan.svg",
     ),
 ]
 
@@ -79,5 +81,6 @@ def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
             "model": model,
             "js_ver": _static_version(model.viewer_js),
             "video_ver": _static_version(model.video),
+            "plan_ver": _static_version(model.plan),
         },
     )

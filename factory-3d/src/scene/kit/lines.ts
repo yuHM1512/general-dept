@@ -1,17 +1,11 @@
 import type { Builder } from "../builder";
-import { edges, type Lane, type Rect } from "../layout";
+import { edges, laneRail, laneStations, RAIL_GAP, STATION_OFFSET, type Lane, type Rect } from "../layout";
 import { basketCart, btpTrolley, cartonStack, seated, sewTable, standing, type Axis } from "./props";
 
 type Rnd = () => number;
 
 export const RAIL_Y = 2.25;
-export const RAIL_GAP = 0.35; // half distance between the two rail legs
-
-/** Geometry of a lane's rail loop, shared with the animated hangers. */
-export function laneRail(l: Lane) {
-  const { z0, z1 } = edges(l.r);
-  return { cx: l.r.x, zs: z0 + 2.3, ze: z1 - 0.8, z0, z1 };
-}
+export { laneRail, RAIL_GAP };
 
 /** Chuyền treo: overhead rail loop, frame, stations on both sides, TV + carts at the head. */
 export function hangerLane(b: Builder, lane: Lane, rnd: Rnd) {
@@ -53,9 +47,9 @@ export function hangerLane(b: Builder, lane: Lane, rnd: Rnd) {
   basketCart(b, cx - 2.1, z0 + 0.9, "z");
 
   // stations both sides
-  for (let z = zs + 0.6; z < ze - 0.3; z += 1.45) {
+  for (const z of laneStations(lane)) {
     for (const s of [-1, 1]) {
-      const tx = cx + s * 1.75;
+      const tx = cx + s * STATION_OFFSET;
       sewTable(b, tx, z, "z", 1.15, -s, 0);
       b.on("alu", cx + s * 0.95, 0, z - 0.45, 0.05, 2.25, 0.05);
       b.box("board", cx + s * 0.95, 2.1, z - 0.45, 0.03, 0.2, 0.28);

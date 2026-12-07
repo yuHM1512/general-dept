@@ -111,3 +111,26 @@ export const AISLES: Rect[] = [
 // Lưới cột (px) — đặt ở ranh giới khu để không chắn lối camera bay.
 export const COLUMN_XS = [435, 788, 1015, 1236, 1500];
 export const COLUMN_ZS = [380, 520, 680];
+
+// Chuyền bệt: hướng dãy bàn và số dãy (dùng chung cho 3D và mặt bằng 2D).
+export const FLAT_LINES: { zone: string; axis: "x" | "z"; rows: number }[] = [
+  { zone: "t6", axis: "z", rows: 2 },
+  { zone: "t28bet", axis: "z", rows: 1 },
+  { zone: "maybet", axis: "x", rows: 2 },
+];
+
+// Ray treo: vòng ray trong mỗi làn + bước trạm may (dùng chung cho 3D và 2D).
+export const RAIL_GAP = 0.35;
+export const STATION_STEP = 1.45;
+export const STATION_OFFSET = 1.75;
+export function laneRail(l: Lane) {
+  const { z0, z1 } = edges(l.r);
+  return { cx: l.r.x, zs: z0 + 2.3, ze: z1 - 0.8, z0, z1 };
+}
+/** z of each station pair along a lane. */
+export function laneStations(l: Lane) {
+  const { zs, ze } = laneRail(l);
+  const out: number[] = [];
+  for (let z = zs + 0.6; z < ze - 0.3; z += STATION_STEP) out.push(z);
+  return out;
+}
