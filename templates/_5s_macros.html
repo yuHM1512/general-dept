@@ -1,0 +1,39 @@
+{# Shared rendering for 5S criterion guidance (AuditTieuChi.huong_dan) — used by OPEX + IA templates. #}
+
+{% macro huong_dan_list(items) -%}
+{% if items %}
+<div class="huong-dan mt-sm bg-surface-container-low rounded-lg px-md py-sm">
+  <p class="font-label-md text-[10px] uppercase tracking-widest font-bold text-primary-container mb-xs flex items-center gap-xs">
+    <span class="material-symbols-outlined text-[14px]" style="font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 20">fact_check</span>
+    Yêu cầu chi tiết
+  </p>
+  <ul class="space-y-xs">
+    {% for it in items %}
+    <li class="flex items-start gap-sm text-[13px] leading-snug text-on-surface-variant">
+      <span class="shrink-0 mt-[6px] w-1.5 h-1.5 bg-primary-container/60" style="border-radius:50%"></span>
+      <span>{{ it }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro huong_dan_details(items) -%}
+{% if items %}
+<details class="huong-dan-details mt-xs group">
+  <summary class="cursor-pointer select-none inline-flex items-center gap-xs text-[11px] font-semibold text-primary-container hover:text-primary list-none [&::-webkit-details-marker]:hidden">
+    <span class="material-symbols-outlined text-[14px] transition-transform group-open:rotate-90">chevron_right</span>
+    Yêu cầu chi tiết ({{ items | length }})
+  </summary>
+  <ul class="mt-xs ml-md space-y-xs">
+    {% for it in items %}
+    <li class="flex items-start gap-sm text-[12px] leading-snug text-on-surface-variant">
+      <span class="shrink-0 mt-[5px] w-1.5 h-1.5 bg-primary-container/60" style="border-radius:50%"></span>
+      <span>{{ it }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{%- endmacro %}

@@ -1,3 +1,4 @@
+{% from "_5s_macros.html" import huong_dan_list, huong_dan_details -%}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -119,6 +120,7 @@ tailwind.config = {
             <p class="font-label-md text-[11px] text-on-surface-variant mb-xs">{{ v.linh_vuc }}</p>
             {% endif %}
             <p class="text-[14px] text-on-surface leading-relaxed">{{ v.noi_dung }}</p>
+            {{ huong_dan_details(v.huong_dan_items) }}
           </div>
           <span class="shrink-0 ml-md inline-flex items-center px-3 py-1 rounded-full text-[13px] font-bold bg-error/10 text-error">{{ v.so_loi }} lỗi</span>
         </div>

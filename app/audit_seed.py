@@ -190,10 +190,45 @@ _5S_TIEU_CHI = [
     (9,  2, None, 5, "NPL/BTP/TP có nhãn, mác thông tin và danh sách được cập nhật đầy đủ, thường xuyên."),
     (10, 2, None, 6, "Tài liệu kỹ thuật/hồ sơ/sổ sách ghi chép đang sản xuất/đang sử dụng được để đúng nơi quy định, sắp xếp gọn gàng, ngăn nắp, thuận tiện cho việc sử dụng."),
     (11, 2, None, 7, "Công cụ, dụng cụ, trang thiết bị, máy móc đang sản xuất/đang sử dụng được để đúng nơi quy định, sắp xếp gọn gàng, ngăn nắp, thuận tiện cho việc sử dụng."),
-    (12, 2, None, 8, "MMTB/NPL/BTP/TP trong khu vực được phân loại rõ ràng theo quy định hiện hành."),
+    (12, 2, None, 8, "MMTB/NPL/BTP/TP trong khu vực được phân loại rõ ràng theo quy định hiện hành (ví dụ: Đạt/Không đạt/Chờ kiểm tra; Hư hỏng/Đang sửa chữa/Chờ thanh lý...)."),
     # S3 — Sạch sẽ
     (13, 3, None, 1, "Mọi vật dụng/khu vực sạch sẽ, đáp ứng các tiêu chí: không bám bụi, khô ráo, không ẩm mốc, không có mùi khó chịu, không có côn trùng/động vật, không có vết ố/bẩn."),
 ]
+
+# Yêu cầu chi tiết cho tiêu chí 5S (checklist cập nhật 26/06/2026) — mỗi dòng một ý.
+# Chỉ là hướng dẫn chấm, không chấm điểm riêng từng ý.
+_5S_HUONG_DAN: dict[int, str] = {
+    7: "\n".join([
+        "Phân loại BTP/TP theo từng mã hàng, từng màu.",
+        "Các rổ đựng NPL/BTP/TP được nhận dạng rõ ràng trên khu vực sản xuất và khu vực lưu trữ.",
+        "Các rổ đựng NPL/BTP/TP đúng chức năng nhận dạng (vd: không sử dụng rổ đựng NPL để đựng BTP).",
+    ]),
+    8: "\n".join([
+        "Không sử dụng thùng carton để chứa NPL/BTP/TP trên chuyền sản xuất.",
+        "Không để các rổ đựng NPL/BTP/TP dưới nền đất.",
+        "Không cấp vốn tồn NPL/BTP vượt mức gây ứ đọng trên chuyền.",
+    ]),
+    9: "\n".join([
+        "Tại khu vực lưu trữ NPL/BTP cần nhận dạng thông tin khu vực, tổ, loại NPL trên các kệ/thùng/rổ.",
+    ]),
+    12: "\n".join([
+        "NPL/BTP/TP tập kết đúng nơi quy định, không để lộn xộn ứ đọng trên chuyền sản xuất.",
+        "Quy hoạch lại khu vực tiếp nhận và lưu trữ BTP cắt, phụ liệu thành 3 khu vực riêng biệt: "
+        "(1) BTP cắt chờ phối, (2) BTP cắt đã phối sẵn sàng cấp, (3) Phụ liệu chờ cấp.",
+    ]),
+    13: "\n".join([
+        "Không bám nhiều bụi bẩn, được che đậy cẩn thận.",
+        "Khô ráo, thông thoáng, không ẩm ướt/ẩm mốc.",
+        "Không có mùi khó chịu, mùi hôi, mùi bất thường.",
+        "Không có dấu hiệu của côn trùng/động vật (chuột, gián, nhện, mối...).",
+        "Sạch sẽ, sáng sủa, không có vết ố, vết đen, vết bẩn.",
+    ]),
+}
+
+# Old seed wording, replaced only if an admin has not edited it since.
+_5S_NOI_DUNG_CU: dict[int, str] = {
+    12: "MMTB/NPL/BTP/TP trong khu vực được phân loại rõ ràng theo quy định hiện hành.",
+}
 
 # 5 criteria that repeat for every biển
 _BIEN_CRITERIA = [
@@ -371,3 +406,26 @@ def sync_org_units(engine) -> None:
                     f"GREATEST(COALESCE((SELECT MAX({col}) FROM {tbl}), 1), 1))"
                 )
             )
+
+
+def sync_tieu_chi_guidance(engine) -> None:
+    """Backfill huong_dan / updated wording for 5S criteria without overwriting admin edits."""
+    insp = sa_inspect(engine)
+    if "audit_5s_tieu_chi" not in insp.get_table_names():
+        return
+    if "huong_dan" not in {c["name"] for c in insp.get_columns("audit_5s_tieu_chi")}:
+        return
+
+    new_noi_dung = {tc_id: nd for tc_id, _lv, _b, _stt, nd in _5S_TIEU_CHI}
+    with engine.begin() as conn:
+        # Only rewrite wording that still equals the old seed text.
+        for tc_id, old in _5S_NOI_DUNG_CU.items():
+            conn.execute(
+                text("UPDATE audit_5s_tieu_chi SET noi_dung = :new WHERE id = :id AND noi_dung = :old"),
+                {"id": tc_id, "new": new_noi_dung[tc_id], "old": old},
+            )
+        # Only fill guidance that is still empty (NULL); "" means an admin cleared it on purpose.
+        conn.execute(
+            text("UPDATE audit_5s_tieu_chi SET huong_dan = :hd WHERE id = :id AND bien_id IS NULL AND huong_dan IS NULL"),
+            [{"id": tc_id, "hd": hd} for tc_id, hd in _5S_HUONG_DAN.items()],
+        )
