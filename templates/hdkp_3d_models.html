@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>3D Model · HĐKP đánh giá</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        "primary":"#002c50","primary-container":"#005A9C","surface":"#F9F9FA",
+        "surface-container-lowest":"#FFFFFF","surface-container-low":"#f3f3f8","surface-container-high":"#EBEBEB",
+        "outline-variant":"#C1C7D2","on-surface":"#1A1C1D","on-surface-variant":"#42474f",
+        "secondary":"#1b6d24","tertiary":"#00312a","background":"#f9f9fe",
+      },
+      borderRadius:{DEFAULT:"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},
+      fontFamily:{"headline":["Manrope"],"body":["Inter"]},
+    },
+  },
+}
+</script>
+<style>.material-symbols-outlined{font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24}</style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-screen">
+
+<header class="w-full sticky top-0 z-40 bg-background/95 backdrop-blur-md px-4 md:px-8 py-4 shadow-sm flex items-center gap-4">
+  <a href="/hdkp" class="material-symbols-outlined text-primary p-2 hover:bg-surface-container-high rounded-full transition-colors">arrow_back</a>
+  <div>
+    <p class="text-[12px] text-on-surface-variant uppercase tracking-widest">HĐKP đánh giá</p>
+    <h1 class="text-[20px] font-headline font-bold text-primary tracking-tight leading-tight">3D Model</h1>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 md:px-8 pt-8 pb-28">
+  <p class="text-on-surface-variant mb-8">Chọn xí nghiệp để xem mô hình 3D tương tác hoặc video giới thiệu.</p>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    {% for m in models %}
+    <div class="bg-surface-container-lowest rounded-xl shadow-sm hover:shadow-lg transition-shadow overflow-hidden flex flex-col">
+      <a href="/hdkp/3d-model/{{ m.slug }}" class="block aspect-video bg-surface-container-low overflow-hidden">
+        <img src="/static/3d/{{ m.poster }}" alt="{{ m.name }}" class="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500" loading="lazy"/>
+      </a>
+      <div class="p-5 flex flex-col gap-4 flex-1">
+        <div>
+          <h3 class="font-headline font-bold text-[20px] text-primary">{{ m.name }}</h3>
+          <p class="text-[13px] text-on-surface-variant mt-1">{{ m.description }}</p>
+        </div>
+        <div class="flex flex-wrap gap-3 mt-auto">
+          <a href="/hdkp/3d-model/{{ m.slug }}?mode=3d" class="inline-flex items-center gap-2 bg-primary text-white rounded-full px-4 py-2 text-[13px] font-semibold hover:bg-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]">3d_rotation</span> Xem 3D tương tác
+          </a>
+          <a href="/hdkp/3d-model/{{ m.slug }}?mode=video" class="inline-flex items-center gap-2 bg-surface-container-low text-primary rounded-full px-4 py-2 text-[13px] font-semibold hover:bg-surface-container-high transition-colors">
+            <span class="material-symbols-outlined text-[18px]">play_circle</span> Xem video
+          </a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</main>
+</body>
+</html>

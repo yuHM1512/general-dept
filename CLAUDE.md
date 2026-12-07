@@ -95,6 +95,7 @@ Helpers: `_current_user(request)`, `_is_admin(request)`.
 | `/` | Portal homepage | `homepage.html` |
 | `/rcp/*` | Audit lương RCP: upload Excel, xem dashboard, tìm nhân viên dưới mức lương tối thiểu, cấu hình hanging line theo đơn vị | `home_rcp.html`, `dashboard_rcp.html`, `data_rcp.html`, `preview_below_target.html` |
 | `/internal-audit/*` | Audit 5S nội bộ: chọn đơn vị/bộ phận → chấm điểm checklist → xem kết quả → quản lý hành động khắc phục (HDKP) | `home_internal.html`, `5s_*.html`, `ewb_guide.html` |
+| `/hdkp/*` | HĐKP đánh giá: hub → `3D Model` → viewer 3D tương tác + video MP4 theo xí nghiệp (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`) | `hdkp_home.html`, `hdkp_3d_models.html`, `hdkp_3d_viewer.html` |
 | `/api/*` | JSON API (stats, filters, ingest jobs, hanging-lines, export xlsx, CRUD audit) | — |
 
 ### RCP (audit lương tối thiểu vùng)
@@ -110,6 +111,13 @@ Quy trình: `AuditDotKiemTra` (đợt, khoá `"YYYY-MM"`) → `AuditPhieuKiemTra
 Tiêu chí gom theo `AuditLinhVuc` (loại `5S` hoặc `TRUC_QUAN`), có thể gán ảnh biển (`AuditBien`). Bảng M2M `AuditApDung` quyết định tiêu chí nào áp dụng cho bộ phận nào.
 
 Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi startup, chỉ seed khi bảng rỗng.
+
+### 3D Model nhà xưởng (`factory-3d/`)
+
+Project Node **riêng** (Remotion + three.js/React Three Fiber) — runtime FastAPI không cần Node.
+Output đã build được commit vào `static/3d/`: `xn2-viewer.js` (bundle viewer, global `XN2Viewer.mount`),
+`xn2-flythrough.mp4`, `xn2-poster.jpg`. Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer),
+`npm run render && npm run build:video-web` (video). Chi tiết: `factory-3d/README.md`.
 
 ## Database
 

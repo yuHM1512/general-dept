@@ -43,6 +43,7 @@ from app.mtcl.routes import router as mtcl_router
 from app.pccc.routes import router as pccc_router
 from app.ldnt.routes import router as ldnt_router
 from app.check_cong.routes import router as check_cong_router
+from app.hdkp.routes import router as hdkp_router
 from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
 from app.schemas import (
     IngestJobResponse,
@@ -187,6 +188,7 @@ async def _require_login(request: Request, call_next):
         or path.startswith("/survey")
         or path.startswith("/mtcl")
         or path.startswith("/check-cong")
+        or path.startswith("/hdkp")
         or path.startswith("/api")
     )
     if needs_auth:
@@ -218,6 +220,7 @@ app.include_router(mtcl_router)
 app.include_router(pccc_router)
 app.include_router(ldnt_router)
 app.include_router(check_cong_router)
+app.include_router(hdkp_router)
 app.include_router(output_compare_router)
 
 
