@@ -9,7 +9,7 @@ import { safeNormals, Batches, Builder, rng } from "./builder";
 import { FADE_KEYS, mats, signTexture, tileRoughness, tileTexture } from "./materials";
 import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
 import { buildExterior, buildRoof, buildShell } from "./kit/building";
-import { flatLine, hangerLane, laneRail, packing, RAIL_GAP, RAIL_Y, spreading } from "./kit/lines";
+import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { serviceRooms, storageAreas } from "./kit/areas";
 import { droneAt } from "./timeline";
 
@@ -24,9 +24,9 @@ function buildStatic() {
   for (const l of LANES) hangerLane(b, l, rnd);
   const z = (id: string) => ZONES.find((q) => q.id === id)!.r;
   for (const f of FLAT_LINES) flatLine(b, z(f.zone), f.axis, f.rows, rnd);
-  spreading(b, z("rai1"), rnd);
-  spreading(b, z("rai2"), rnd);
-  packing(b, z("bobao"), rnd);
+  machineStore(b, z("luan1"), rnd);
+  machineStore(b, z("luan2"), rnd);
+  for (const zn of ZONES) if (zn.kind === "done") finishing(b, zn.r, rnd, zn.id === "dongthung" ? "pack" : "qc");
   storageAreas(b, rnd);
   serviceRooms(b, rnd);
   // yellow floor marking around production zones
@@ -321,7 +321,7 @@ export const OVERLAY_LAYER = 1;
 /** Zone labels (sprites) + translucent floor tint by zone kind. */
 function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
   const items = useMemo(() => {
-    const zoneItems = ZONES.filter((z) => z.id !== "rai2").map((z) => ({
+    const zoneItems = ZONES.filter((z) => z.id !== "luan2").map((z) => ({
       r: z.r,
       color: KIND_COLORS[z.kind],
       ...labelTexture(z.label, undefined, KIND_COLORS[z.kind]),

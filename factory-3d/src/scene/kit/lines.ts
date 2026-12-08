@@ -94,32 +94,91 @@ export function flatLine(b: Builder, r: Rect, axis: Axis, rows: number, rnd: Rnd
   }
 }
 
-/** Rải chuyền: long spreading/distribution tables along the north wall. */
-export function spreading(b: Builder, r: Rect, rnd: Rnd) {
+/** Khu để máy luân chuyển: spare sewing machines parked in a row along the north wall (no operators). */
+export function machineStore(b: Builder, r: Rect, rnd: Rnd) {
   const { x0, x1 } = edges(r);
-  b.on("tableTop", r.x, 0.82, r.z, r.w - 1, 0.05, 1.5);
-  for (let x = x0 + 1; x < x1 - 0.5; x += 2.4) b.on("steel", x, 0, r.z, 0.05, 0.82, 1.3);
-  const colors = ["#2a2d36", "#4b5b74", "#8a7a5c", "#5a3d3d", "#2f4f4f", "#b9b2a5"];
-  for (let x = x0 + 1.2; x < x1 - 4; x += 5.5 + rnd() * 2) {
-    const len = 3.5 + rnd() * 1.5;
-    const c = colors[Math.floor(rnd() * colors.length)];
-    b.on("tint", x + len / 2, 0.87, r.z, len, 0.04 + rnd() * 0.12, 1.35, c);
-    // fabric roll waiting at the end of a lay
-    b.cylZ("tint", x + len + 0.4, 1.0, r.z, 0.14, 1.5, colors[Math.floor(rnd() * colors.length)]);
-    if (rnd() < 0.7) standing(b, x + len / 2, r.z + 1.15, rnd, 0, -1);
+  for (let x = x0 + 1; x < x1 - 0.8; x += 1.3) {
+    if (rnd() < 0.08) continue; // a few gaps where machines are out on the lines
+    if (rnd() < 0.22) {
+      // machine under a dust cover
+      b.on("tint", x, 0, r.z, 1.1, 1.05 + rnd() * 0.15, 0.6, rnd() < 0.5 ? "#2f5fa8" : "#5e7d56");
+      b.shadow(x, r.z, 1.5, 1.0);
+    } else sewTable(b, x, r.z, "x", 1.15, 0, 1);
+  }
+  // tag board at each end of the store
+  for (const x of [x0 + 0.3, x1 - 0.3]) {
+    b.on("steel", x, 0, r.z + 0.6, 0.05, 1.6, 0.05);
+    b.box("board", x, 1.75, r.z + 0.6, 0.04, 0.45, 0.7);
   }
 }
 
-/** Bỏ bao, xếp gói: packing tables, carton pallets, trolleys. */
-export function packing(b: Builder, r: Rect, rnd: Rnd) {
-  const { x0, x1 } = edges(r);
-  for (let x = x0 + 2; x < x1 - 2; x += 3.4) {
-    b.on("tableTop", x, 0.82, r.z - 0.6, 2.4, 0.05, 1.1);
-    for (const s of [-1, 1]) b.on("steel", x + s * 1.1, 0, r.z - 0.6, 0.05, 0.82, 1.0);
-    b.on("tint", x - 0.5, 0.87, r.z - 0.6, 0.7, 0.18, 0.5, "#2b2c31");
-    b.on("cardboard", x + 0.6, 0.87, r.z - 0.6, 0.55, 0.32, 0.45);
-    if (rnd() < 0.85) standing(b, x, r.z - 1.55, rnd, 0, 1);
-    if (rnd() < 0.6) cartonStack(b, x + 0.2, r.z + 1.2, rnd, 2 + Math.floor(rnd() * 2));
-    else btpTrolley(b, x + 0.2, r.z + 1.2, rnd);
+const GARMENT = ["#2b2c31", "#3b4a63", "#7d6a4f", "#b9b2a5", "#5a3d3d", "#e5e1d8"];
+
+/**
+ * Hoàn thành (QC, ủi, gấp) or Đóng thùng: a row (or two) of work tables along the long side of `r`,
+ * standing operators, finished-goods trolleys / carton stacks at the far end.
+ */
+export function finishing(b: Builder, r: Rect, rnd: Rnd, mode: "qc" | "pack" = "qc") {
+  const axis: Axis = r.w >= r.d ? "x" : "z";
+  const along = axis === "x" ? r.w : r.d;
+  const across = axis === "x" ? r.d : r.w;
+  const cu = axis === "x" ? r.x : r.z;
+  const cv = axis === "x" ? r.z : r.x;
+  const P = (u: number, v: number): [number, number] => (axis === "x" ? [u, v] : [v, u]);
+  const on = (mat: Parameters<Builder["on"]>[0], u: number, v: number, y: number, la: number, h: number, lc: number, c?: string) => {
+    const [x, z] = P(u, v);
+    const [w, d] = axis === "x" ? [la, lc] : [lc, la];
+    b.on(mat, x, y, z, w, h, d, c);
+  };
+  const rows = across >= 5.5 ? [cv - across / 4, cv + across / 4] : [cv];
+  const end = cu + along / 2 - 1.2;
+  for (const [ri, v] of rows.entries()) {
+    const side = rows.length === 1 || ri === 1 ? 1 : -1; // operators stand on this side of the table
+    let slot = 0;
+    for (let u = cu - along / 2 + 1.3; u < end; u += 2.3, slot++) {
+      const last = u + 2.3 >= end;
+      if (last && along > 5) {
+        // finished goods leave from the end of the area
+        const [x, z] = P(u + 0.2, v);
+        if (mode === "pack") cartonStack(b, x, z, rnd, 3);
+        else btpTrolley(b, x, z, rnd, axis);
+        continue;
+      }
+      const iron = mode === "qc" && slot % 3 === 1;
+      const [tx, tz] = P(u, v);
+      b.shadow(tx, tz, axis === "x" ? 2.2 : 1.2, axis === "x" ? 1.2 : 2.2);
+      if (iron) {
+        // ironing table with vacuum top + steam iron, boiler underneath
+        on("board", u, v, 0.86, 1.5, 0.06, 0.55);
+        for (const e of [-0.6, 0.6]) on("steel", u + e, v, 0, 0.05, 0.86, 0.45);
+        on("cabinet", u - 0.25, v, 0.12, 0.6, 0.5, 0.45);
+        on("machineDark", u + 0.3, v + side * 0.08, 0.92, 0.26, 0.12, 0.14);
+        on("steel", u + 0.62, v - side * 0.2, 0.92, 0.03, 1.2, 0.03);
+        on("tint", u - 0.2, v, 0.92, 0.6, 0.03, 0.45, GARMENT[Math.floor(rnd() * GARMENT.length)]);
+      } else {
+        on("tableTop", u, v, 0.82, 1.9, 0.05, 1.0);
+        for (const e of [-0.85, 0.85]) on("steel", u + e, v, 0, 0.05, 0.82, 0.9);
+        if (mode === "pack") {
+          on("cardboard", u - 0.4, v, 0.87, 0.6, 0.4, 0.45);
+          on("cardboard", u + 0.45, v - side * 0.15, 0.87, 0.55, 0.06, 0.45); // flat-packed carton
+          on("tint", u + 0.45, v + side * 0.2, 0.87, 0.5, 0.1 + rnd() * 0.1, 0.35, GARMENT[Math.floor(rnd() * GARMENT.length)]);
+        } else {
+          // folded garments in neat piles + a basket of rejects
+          for (const e of [-0.55, 0, 0.55]) {
+            if (rnd() < 0.8)
+              on("tint", u + e, v - side * 0.12, 0.87, 0.42, 0.05 + rnd() * 0.16, 0.34, GARMENT[Math.floor(rnd() * GARMENT.length)]);
+          }
+          if (rnd() < 0.5) {
+            const [bx, bz] = P(u + 0.75, v + side * 0.85);
+            b.cyl("basketRed", bx, 0, bz, 0.18, 0.38);
+          }
+        }
+      }
+      if (rnd() < 0.9) {
+        const [wx, wz] = P(u, v + side * 0.95);
+        const [fx, fz] = axis === "x" ? [0, -side] : [-side, 0];
+        standing(b, wx, wz, rnd, fx, fz);
+      }
+    }
   }
 }

@@ -130,15 +130,27 @@ for (const f of FLAT_LINES) {
   }
 }
 
-// --- spreading tables, packing tables ----------------------------------------
-for (const id of ["rai1", "rai2"]) {
+// --- machine store, finishing / packing tables ----------------------------------
+for (const id of ["luan1", "luan2"]) {
   const r = ZONES.find((z) => z.id === id)!.r;
-  box(r.x, r.z, r.w - 1, 1.5, `fill="#ffffff" stroke="#9333ea" stroke-width="0.8"`);
+  const e = edges(r);
+  for (let x = e.x0 + 1; x < e.x1 - 0.8; x += 1.3) box(x, r.z, 1.15, 0.6, `fill="#ffffff" stroke="#9333ea" stroke-width="0.8"`);
+}
+for (const zn of ZONES.filter((z) => z.kind === "done")) {
+  const r = zn.r;
+  const ax = r.w >= r.d;
+  const along = ax ? r.w : r.d;
+  const across = ax ? r.d : r.w;
+  const cu = ax ? r.x : r.z;
+  const cv = ax ? r.z : r.x;
+  const rows = across >= 5.5 ? [cv - across / 4, cv + across / 4] : [cv];
+  for (const v of rows)
+    for (let u = cu - along / 2 + 1.3; u < cu + along / 2 - 1.2; u += 2.3)
+      ax ? box(u, v, 1.9, 1.0, `fill="#ffffff" stroke="#b98a3e" stroke-width="0.8"`) : box(v, u, 1.0, 1.9, `fill="#ffffff" stroke="#b98a3e" stroke-width="0.8"`);
 }
 {
-  const r = ZONES.find((z) => z.id === "bobao")!.r;
-  const e = edges(r);
-  for (let x = e.x0 + 2; x < e.x1 - 2; x += 3.4) box(x, r.z - 0.6, 2.4, 1.1, `fill="#ffffff" stroke="#b98a3e" stroke-width="0.8"`);
+  const r = ZONES.find((z) => z.id === "chamcong")!.r;
+  box(B.x1 - 0.15, r.z + 0.6, 0.18, 2.5, `fill="#0e7490"`);
 }
 
 // --- cores, columns -----------------------------------------------------------
@@ -194,7 +206,9 @@ doors(DOORS_SOUTH, B.z1, 1);
 for (const z of ZONES) {
   const e = edges(z.r);
   const ly = z.kind === "bet" && z.r.d > 20 ? pz(e.z0 + 2.2) : pz(z.r.z);
-  label(z.label, px(z.r.x), ly, z.kind === "office" ? 11 : 13, z.r.w * SC - 6);
+  // dải chấm công sát tường quá hẹp → đặt nhãn lùi vào trong xưởng
+  if (z.id === "chamcong") label(z.label, px(z.r.x - 4.6), ly, 11, 8 * SC);
+  else label(z.label, px(z.r.x), ly, z.kind === "office" ? 11 : 13, z.r.w * SC - 6);
 }
 for (const l of LANES) {
   const e = edges(l.r);

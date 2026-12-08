@@ -23,7 +23,7 @@ npx remotion still XN2Flythrough out/f.png --frame=900   # chụp 1 frame
 |---|---|
 | Vị trí/kích thước khu, chuyền, cửa, lối đi (nhập bằng px của bản vẽ) | `src/scene/layout.ts` |
 | Đường bay drone, mốc mở mái, phụ đề | `src/scene/timeline.ts` (`DRONE_KEYS`, `CAPTIONS`) |
-| Chuyền treo / bệt / rải chuyền / đóng gói | `src/scene/kit/lines.ts` |
+| Chuyền treo / bệt / máy luân chuyển / hoàn thành – đóng thùng | `src/scene/kit/lines.ts` |
 | Kho, phối hàng, văn phòng | `src/scene/kit/areas.ts` |
 | Tường, cột, mái, trần, cảnh quan ngoài | `src/scene/kit/building.ts` |
 | Màu sắc, vật liệu, màn hình TV | `src/scene/materials.ts` |
