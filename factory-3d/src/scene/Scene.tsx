@@ -6,7 +6,7 @@ import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { safeNormals, Batches, Builder, rng } from "./builder";
-import { FADE_KEYS, mats, signTexture, tileRoughness, tileTexture } from "./materials";
+import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTexture } from "./materials";
 import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
 import { buildExterior, buildRoof, buildShell } from "./kit/building";
 import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP, RAIL_Y } from "./kit/lines";
@@ -129,13 +129,19 @@ function Floors() {
   );
 }
 
+/** Sign on the south wall — fades together with the perimeter walls (see applyRoofOpacity). */
+const signMat = new THREE.MeshStandardMaterial({ emissive: "#ffffff", emissiveIntensity: 0.25, roughness: 0.5, transparent: true });
 function FacadeSign() {
-  const tex = useMemo(() => signTexture("XÍ NGHIỆP 2", "Chuyền treo · May bệt"), []);
+  useMemo(() => {
+    const tex = signTexture("XÍ NGHIỆP 2", "Chuyền treo · May bệt");
+    signMat.map = tex;
+    signMat.emissiveMap = tex;
+    signMat.needsUpdate = true;
+  }, []);
   const z = edges(BUILDING).z1 + 0.2;
   return (
-    <mesh position={[4, PARAPET_H - 1.0, z]}>
+    <mesh position={[4, PARAPET_H - 1.0, z]} material={signMat}>
       <planeGeometry args={[14.5, 2.0]} />
-      <meshStandardMaterial map={tex} emissiveMap={tex} emissive="#ffffff" emissiveIntensity={0.25} roughness={0.5} />
     </mesh>
   );
 }
@@ -390,11 +396,10 @@ export function CameraRig({ t }: { t: number }) {
   return null;
 }
 
-/** Roof + ceiling transparency: 1 = shown, 0 = hidden (mutates shared materials). */
+/** Roof + ceiling + perimeter walls transparency: 1 = shown, 0 = hidden (mutates shared materials). */
 export function applyRoofOpacity(opacity: number) {
   const m = mats();
-  for (const k of FADE_KEYS) {
-    const mat = m[k];
+  for (const mat of [...FADE_KEYS.map((k) => m[k]), ...WALL_FADE_KEYS.map((k) => m[k]), signMat]) {
     mat.opacity = opacity;
     mat.depthWrite = opacity > 0.98;
     mat.visible = opacity > 0.01;

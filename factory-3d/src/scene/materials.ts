@@ -203,15 +203,15 @@ function createMaterials() {
       polygonOffsetFactor: -4,
     }),
     wall: std("#eef0ec", { roughness: 0.92 }),
-    wallExt: std("#e7e3da", { roughness: 0.95 }),
+    wallExt: std("#e7e3da", { roughness: 0.95, transparent: true }),
     // white glazed wall tiles up to ~1.9 m (photos), 4 tiles per 1.2 m
-    wallTile: worldMapped(std("#ffffff", { map: tileTexture("#f1f2f0", "#cfd3d3", 4, 31, 0.25), roughness: 0.22 }), 1.2),
+    wallTile: worldMapped(std("#ffffff", { map: tileTexture("#f1f2f0", "#cfd3d3", 4, 31, 0.25), roughness: 0.22, transparent: true }), 1.2),
     plinth: std("#8f969c"),
-    trim: std("#9aa3ab", { metalness: 0.3, roughness: 0.5 }),
+    trim: std("#9aa3ab", { metalness: 0.3, roughness: 0.5, transparent: true }),
     column: std("#f6f6f3"),
     core: std("#5d6268"),
-    glass: std("#4f6f84", { roughness: 0.12, metalness: 0.55 }),
-    shutter: std("#aab2ba", { metalness: 0.5, roughness: 0.45 }),
+    glass: std("#4f6f84", { roughness: 0.12, metalness: 0.55, transparent: true }),
+    shutter: std("#aab2ba", { metalness: 0.5, roughness: 0.45, transparent: true }),
     alu: std("#a9b0b7", { roughness: 0.38, metalness: 0.55, envMapIntensity: 0.6 }),
     steel: std("#8d949b", { roughness: 0.45, metalness: 0.6 }),
     tableTop: std("#f1ede4", { roughness: 0.6 }),
@@ -247,7 +247,7 @@ function createMaterials() {
     tarpGreen: std("#5e7d56"),
     tarpBlue: std("#2f5fa8"),
     fireRed: std("#c0262d", { roughness: 0.5 }),
-    fan: std("#2c3237", { metalness: 0.4, roughness: 0.5 }),
+    fan: std("#2c3237", { metalness: 0.4, roughness: 0.5, transparent: true }),
     board: std("#ffffff"),
     boardRed: std("#d0312d"),
     desk: std("#d8c4a2"),
@@ -283,4 +283,6 @@ let cache: Mats | null = null;
 export const mats = (): Mats => (cache ??= createMaterials());
 
 export const FADE_KEYS: MatKey[] = ["roof", "ceiling", "roofUnit", "ceilLight", "ceilPipe", "ceilDuct"];
+/** Perimeter walls (+ windows, door frames, wall fan) open up together with the roof → airy top view. */
+export const WALL_FADE_KEYS: MatKey[] = ["wallExt", "wallTile", "glass", "trim", "shutter", "fan"];
 export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "contact", "grass", "asphalt", "concrete", "yellow", "tvScreen", "led"]);
