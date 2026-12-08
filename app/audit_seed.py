@@ -200,11 +200,13 @@ _5S_TIEU_CHI = [
 _5S_HUONG_DAN: dict[int, str] = {
     7: "\n".join([
         "Phân loại BTP/TP theo từng mã hàng, từng màu.",
-        "Các rổ đựng NPL/BTP/TP được nhận dạng rõ ràng trên khu vực sản xuất và khu vực lưu trữ.",
+        "Các rổ đựng NPL/BTP/TP có chức năng sử dụng đồng nhất tại từng Xí nghiệp "
+        "(vd: sọt cao màu đỏ dùng để đựng rác; tại XN2 rổ cam đựng BTP, rổ xanh da trời đựng phụ liệu; "
+        "tại XN3 các rổ nhiều màu sắc hơn nhưng có nhận dạng trên từng rổ...).",
         "Các rổ đựng NPL/BTP/TP đúng chức năng nhận dạng (vd: không sử dụng rổ đựng NPL để đựng BTP).",
     ]),
     8: "\n".join([
-        "Không sử dụng thùng carton để chứa NPL/BTP/TP trên chuyền sản xuất.",
+        "Không sử dụng thùng carton để chứa BTP/TP trên chuyền sản xuất.",
         "Không để các rổ đựng NPL/BTP/TP dưới nền đất.",
         "Không cấp vốn tồn NPL/BTP vượt mức gây ứ đọng trên chuyền.",
     ]),
@@ -223,6 +225,20 @@ _5S_HUONG_DAN: dict[int, str] = {
         "Không có dấu hiệu của côn trùng/động vật (chuột, gián, nhện, mối...).",
         "Sạch sẽ, sáng sủa, không có vết ố, vết đen, vết bẩn.",
     ]),
+}
+
+# Guidance shipped in an earlier revision; replaced only if an admin has not edited it since.
+_5S_HUONG_DAN_CU: dict[int, list[str]] = {
+    7: ["\n".join([
+        "Phân loại BTP/TP theo từng mã hàng, từng màu.",
+        "Các rổ đựng NPL/BTP/TP được nhận dạng rõ ràng trên khu vực sản xuất và khu vực lưu trữ.",
+        "Các rổ đựng NPL/BTP/TP đúng chức năng nhận dạng (vd: không sử dụng rổ đựng NPL để đựng BTP).",
+    ])],
+    8: ["\n".join([
+        "Không sử dụng thùng carton để chứa NPL/BTP/TP trên chuyền sản xuất.",
+        "Không để các rổ đựng NPL/BTP/TP dưới nền đất.",
+        "Không cấp vốn tồn NPL/BTP vượt mức gây ứ đọng trên chuyền.",
+    ])],
 }
 
 # Old seed wording, replaced only if an admin has not edited it since.
@@ -424,6 +440,14 @@ def sync_tieu_chi_guidance(engine) -> None:
                 text("UPDATE audit_5s_tieu_chi SET noi_dung = :new WHERE id = :id AND noi_dung = :old"),
                 {"id": tc_id, "new": new_noi_dung[tc_id], "old": old},
             )
+        # Upgrade guidance that still equals an earlier seeded revision.
+        for tc_id, olds in _5S_HUONG_DAN_CU.items():
+            for old in olds:
+                conn.execute(
+                    text("UPDATE audit_5s_tieu_chi SET huong_dan = :new "
+                         "WHERE id = :id AND bien_id IS NULL AND huong_dan = :old"),
+                    {"id": tc_id, "new": _5S_HUONG_DAN[tc_id], "old": old},
+                )
         # Only fill guidance that is still empty (NULL); "" means an admin cleared it on purpose.
         conn.execute(
             text("UPDATE audit_5s_tieu_chi SET huong_dan = :hd WHERE id = :id AND bien_id IS NULL AND huong_dan IS NULL"),
