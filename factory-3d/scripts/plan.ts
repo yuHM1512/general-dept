@@ -212,7 +212,13 @@ for (const z of ZONES) {
 }
 for (const l of LANES) {
   const e = edges(l.r);
-  label(l.label, px(l.r.x), pz(e.z0 + 3.6), 14, l.r.w * SC);
+  if (l.halves) {
+    // làn dùng chung 2 tổ: tên tổ trên từng dãy trạm + vạch chia giữa ray
+    l.halves.forEach((name, i) => label(name, px(l.r.x + (i ? 1 : -1) * (l.r.w / 4)), pz(e.z0 + 3.6), 13, (l.r.w / 2) * SC));
+    out.push(
+      `<line x1="${px(l.r.x)}" y1="${pz(e.z0 + 2.3)}" x2="${px(l.r.x)}" y2="${pz(e.z1)}" stroke="${KIND_COLORS.treo}" stroke-width="1.4" stroke-dasharray="4 4"/>`,
+    );
+  } else label(l.label, px(l.r.x), pz(e.z0 + 3.6), 14, l.r.w * SC);
   label("Treo", px(l.r.x), pz(l.r.z), 12, l.r.w * SC, KIND_COLORS.treo);
 }
 

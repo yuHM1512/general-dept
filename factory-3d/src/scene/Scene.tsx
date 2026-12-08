@@ -336,7 +336,7 @@ function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
     const laneItems = LANES.map((l, i) => ({
       r: l.r,
       color: KIND_COLORS.treo,
-      ...labelTexture(l.label, "Treo", KIND_COLORS.treo),
+      ...labelTexture(l.label, l.halves ? `Treo · trái ${l.halves[0]}, phải ${l.halves[1]}` : "Treo", KIND_COLORS.treo),
       y: 6.6 + (i % 2) * 1.6,
     }));
     return [...zoneItems, ...laneItems];
