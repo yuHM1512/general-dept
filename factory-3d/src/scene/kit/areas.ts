@@ -114,7 +114,7 @@ export function serviceRooms(b: Builder, rnd: Rnd) {
   {
     const r = zone("chamcong");
     const wx = edges(BUILDING).x1 - 0.19;
-    b.box("trim", wx - 0.03, 1.65, r.z + 0.6, 0.05, 1.3, 2.5);
+    b.box("steel", wx - 0.03, 1.65, r.z + 0.6, 0.05, 1.3, 2.5);
     b.box("board", wx - 0.06, 1.65, r.z + 0.6, 0.03, 1.18, 2.38);
     b.box("boardRed", wx - 0.075, 2.17, r.z + 0.6, 0.02, 0.12, 2.38);
     for (let i = 0; i < 6; i++)

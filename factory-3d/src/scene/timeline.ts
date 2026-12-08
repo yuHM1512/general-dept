@@ -34,7 +34,7 @@ export const DRONE_KEYS: Key[] = [
   { t: 46, pos: [25, 3.6, -12], look: [25, 1.5, 0] },
   { t: 50, pos: [25, 3.6, 4], look: [25, 1.2, 14] },
   // 7. Bay lên xuyên mái, kết bằng toàn cảnh
-  { t: 53, pos: [26, 10, 16], look: [26, 0, 24] },
+  { t: 53, pos: [26, 13, 6], look: [24, 0, 14] },
   { t: 56.5, pos: [10, 32, 48], look: [2, 0, 0] },
   { t: 60, pos: [-6, 50, 60], look: [2, 0, -5] },
 ];

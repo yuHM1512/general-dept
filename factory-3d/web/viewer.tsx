@@ -14,7 +14,7 @@ type View = { pos: V3; target: V3; roof: boolean; labels: boolean };
 export const VIEWS: Record<string, View> = {
   overview: { pos: [-2, 74, 40], target: [2, 0, 0], roof: false, labels: true },
   exterior: { pos: [-74, 24, 80], target: [0, 3, 0], roof: true, labels: false },
-  entrance: { pos: [-20.6, 2.3, 16], target: [-20.6, 1.5, 0], roof: true, labels: false },
+  entrance: { pos: [-23.3, 2.3, 16], target: [-23.3, 1.5, 0], roof: true, labels: false },
   hanger: { pos: [25, 3.7, -19], target: [25, 1.2, -4], roof: true, labels: false },
   storage: { pos: [-28, 9, 24], target: [-38, 0, 6], roof: false, labels: true },
 };
