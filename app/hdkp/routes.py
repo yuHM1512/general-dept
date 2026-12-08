@@ -31,7 +31,7 @@ FACTORY_MODELS: list[FactoryModel] = [
     FactoryModel(
         slug="xn2",
         name="Xí nghiệp 2",
-        description="Mặt bằng XN2: 6 chuyền treo, 3 khu may bệt, rải chuyền, kho – phối hàng, văn phòng.",
+        description="Mặt bằng XN2: 6 chuyền treo, 3 khu may bệt, khu hoàn thành – đóng thùng, kho – phối hàng, văn phòng.",
         viewer_js="xn2-viewer.js",
         video="xn2-flythrough.mp4",
         poster="xn2-poster.jpg",

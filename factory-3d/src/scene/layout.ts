@@ -29,13 +29,13 @@ export const PARAPET_H = 5.4; // tường bao ngoài (có tường chắn mái)
 export const BUILDING = rect(140, 162, 1612, 846);
 export const ANNEX = rect(1612, 253, 1708, 732); // dãy phòng chức năng bên phải
 
-export type ZoneKind = "treo" | "bet" | "rai" | "pack" | "kho" | "office";
+export type ZoneKind = "treo" | "bet" | "luan" | "done" | "kho" | "office";
 
 export const KIND_COLORS: Record<ZoneKind, string> = {
   treo: "#2563eb",
   bet: "#16a34a",
-  rai: "#9333ea",
-  pack: "#d97706",
+  luan: "#9333ea",
+  done: "#d97706",
   kho: "#64748b",
   office: "#0e7490",
 };
@@ -43,8 +43,8 @@ export const KIND_COLORS: Record<ZoneKind, string> = {
 export const KIND_NAMES: Record<ZoneKind, string> = {
   treo: "Chuyền treo",
   bet: "May bệt",
-  rai: "Rải chuyền",
-  pack: "Bỏ bao, xếp gói",
+  luan: "Máy luân chuyển",
+  done: "Hoàn thành, đóng thùng",
   kho: "Kho & phối hàng",
   office: "Văn phòng & kỹ thuật",
 };
@@ -53,33 +53,42 @@ export type Zone = { id: string; label: string; kind: ZoneKind; r: Rect };
 
 export const ZONES: Zone[] = [
   { id: "trangtri", label: "Trang trí", kind: "kho", r: rect(218, 162, 320, 236) },
-  { id: "maylaptrinh", label: "Máy lập trình", kind: "kho", r: rect(142, 268, 318, 503) },
+  // lối đi giữa Trang trí và Máy lập trình được nới rộng (rà soát thực địa)
+  { id: "maylaptrinh", label: "Máy lập trình", kind: "kho", r: rect(142, 300, 318, 503) },
   { id: "mayduphong", label: "Máy dự phòng", kind: "kho", r: rect(142, 505, 318, 643) },
   { id: "phulieu", label: "Phụ liệu", kind: "kho", r: rect(142, 646, 318, 740) },
   { id: "phoihang", label: "Phối hàng", kind: "kho", r: rect(198, 740, 318, 846) },
-  { id: "rai1", label: "Rải chuyền", kind: "rai", r: rect(374, 164, 938, 200) },
-  { id: "rai2", label: "Rải chuyền", kind: "rai", r: rect(988, 164, 1520, 202) },
-  { id: "t6", label: "T6 · Bệt", kind: "bet", r: rect(372, 245, 498, 762) },
-  { id: "t28bet", label: "T2+8 · Bệt", kind: "bet", r: rect(980, 243, 1053, 764) },
-  { id: "bobao", label: "Bỏ bao, xếp gói", kind: "pack", r: rect(567, 690, 910, 764) },
-  { id: "maybet", label: "May – Bệt", kind: "bet", r: rect(1121, 646, 1450, 762) },
-  { id: "vp1", label: "Văn phòng", kind: "office", r: rect(1612, 253, 1708, 339) },
+  { id: "luan1", label: "Khu để máy luân chuyển", kind: "luan", r: rect(374, 164, 938, 200) },
+  { id: "luan2", label: "Khu để máy luân chuyển", kind: "luan", r: rect(988, 164, 1520, 202) },
+  { id: "t6", label: "T6 · Bệt", kind: "bet", r: rect(372, 245, 438, 628) },
+  { id: "ht_t6", label: "Hoàn thành", kind: "done", r: rect(372, 634, 438, 764) },
+  { id: "ht_c1a", label: "Hoàn thành", kind: "done", r: rect(537, 694, 641, 764) },
+  { id: "ht_c1c", label: "Hoàn thành", kind: "done", r: rect(758, 694, 880, 764) },
+  { id: "t28bet", label: "T2+8 · Bệt", kind: "bet", r: rect(980, 243, 1053, 565) },
+  { id: "ht_t28", label: "Hoàn thành", kind: "done", r: rect(980, 571, 1053, 764) },
+  { id: "ht_c2a", label: "Hoàn thành", kind: "done", r: rect(1121, 606, 1236, 662) },
+  { id: "ht_c2c", label: "Hoàn thành", kind: "done", r: rect(1350, 606, 1478, 662) },
+  { id: "maybet", label: "May – Bệt", kind: "bet", r: rect(1121, 668, 1450, 780) },
+  { id: "chamcong", label: "Chấm công + Bảng thông báo", kind: "office", r: rect(1586, 212, 1612, 288) },
+  { id: "dongthung", label: "Đóng thùng", kind: "done", r: rect(1545, 560, 1612, 664) },
+  { id: "hutchi", label: "Hút chỉ, cắt dây", kind: "office", r: rect(1545, 668, 1612, 846) },
+  { id: "vp1", label: "Phòng họp", kind: "office", r: rect(1612, 253, 1708, 339) },
   { id: "vp2", label: "Văn phòng", kind: "office", r: rect(1612, 339, 1708, 425) },
   { id: "baotri", label: "Bảo trì + Kỹ thuật", kind: "office", r: rect(1612, 425, 1708, 529) },
   { id: "ktnhan", label: "P. Kiểm tra nhãn", kind: "office", r: rect(1612, 529, 1708, 610) },
   { id: "hutam", label: "Hút ẩm", kind: "office", r: rect(1612, 610, 1708, 732) },
-  { id: "hutchi", label: "Hút chỉ, cắt dây", kind: "office", r: rect(1545, 560, 1612, 846) },
 ];
 
 // Chuyền treo: mỗi làn là một vòng ray chạy dọc trục z, trạm may hai bên.
 export type Lane = { id: string; label: string; r: Rect };
 export const LANES: Lane[] = [
-  { id: "c1a", label: "T3+5", r: rect(567, 245, 671, 690) },
-  { id: "c1b", label: "T3+5", r: rect(671, 245, 788, 646) },
-  { id: "c1c", label: "T2+8", r: rect(788, 245, 910, 690) },
-  { id: "c2a", label: "T1", r: rect(1121, 245, 1236, 646) },
+  // cụm trái dời sang trái 30 px cho cân đối sau khi T6 bỏ bớt 1 dãy
+  { id: "c1a", label: "T3+5", r: rect(537, 245, 641, 690) },
+  { id: "c1b", label: "T3+5", r: rect(641, 245, 758, 646) },
+  { id: "c1c", label: "T2+8", r: rect(758, 245, 880, 690) },
+  { id: "c2a", label: "T1", r: rect(1121, 245, 1236, 602) },
   { id: "c2b", label: "T4+7", r: rect(1236, 245, 1350, 646) },
-  { id: "c2c", label: "T4+7", r: rect(1350, 245, 1478, 646) },
+  { id: "c2c", label: "T4+7", r: rect(1350, 245, 1478, 602) },
 ];
 
 // Khối đặc (cầu thang / WC) — ô đen trên bản vẽ.
@@ -100,21 +109,24 @@ export const DOORS_SOUTH: { px: [number, number]; label?: string }[] = [
 // Lối đi lát gạch xám (giống ảnh thực tế).
 export const AISLES: Rect[] = [
   rect(320, 764, 1545, 846), // lối chính phía dưới (Cửa 3, Cửa 4)
-  rect(318, 202, 1530, 245), // lối trên, dọc rải chuyền
+  rect(318, 202, 1530, 245), // lối trên, dọc khu máy luân chuyển
   rect(318, 162, 372, 846), // lối dọc khu kho
-  rect(498, 245, 567, 764),
-  rect(910, 245, 980, 690),
+  rect(142, 236, 318, 300), // lối ngang giữa Trang trí và Máy lập trình
+  rect(438, 245, 537, 764),
+  rect(880, 245, 980, 764),
   rect(1053, 245, 1121, 764),
   rect(1478, 202, 1612, 560),
 ];
 
 // Lưới cột (px) — đặt ở ranh giới khu để không chắn lối camera bay.
-export const COLUMN_XS = [435, 788, 1015, 1236, 1500];
+export const COLUMN_XS = [447, 758, 1015, 1236]; // 447, 758: theo ranh T6 và cụm treo sau khi dời
+/** Dầm trần vẫn chạy qua trục 1500 (cột tại đây đã bỏ theo rà soát thực địa). */
+export const BEAM_XS = [...COLUMN_XS, 1500];
 export const COLUMN_ZS = [380, 520, 680];
 
 // Chuyền bệt: hướng dãy bàn và số dãy (dùng chung cho 3D và mặt bằng 2D).
 export const FLAT_LINES: { zone: string; axis: "x" | "z"; rows: number }[] = [
-  { zone: "t6", axis: "z", rows: 2 },
+  { zone: "t6", axis: "z", rows: 1 },
   { zone: "t28bet", axis: "z", rows: 1 },
   { zone: "maybet", axis: "x", rows: 2 },
 ];

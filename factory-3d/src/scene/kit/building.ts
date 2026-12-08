@@ -3,6 +3,7 @@ import type { MatKey } from "../materials";
 import {
   ANNEX,
   BUILDING,
+  BEAM_XS,
   COLUMN_XS,
   COLUMN_ZS,
   CORES,
@@ -123,17 +124,7 @@ export function buildShell(b: Builder, rnd: Rnd) {
   // Cores (stairs / WC) — solid blocks
   for (const c of CORES) b.on("core", c.x, 0, c.z, c.w, WALL_H, c.d);
 
-  // Storage partitions (left strip) — half-height white panels with door gaps
-  const sx = X(318);
-  wall(b, "wall", "z", sx, Z(268), Z(740), 2.6, 0.12, [
-    { a: Z(380) - 0.9, b: Z(380) + 0.9, h: 2.6 },
-    { a: Z(574) - 0.9, b: Z(574) + 0.9, h: 2.6 },
-    { a: Z(693) - 0.9, b: Z(693) + 0.9, h: 2.6 },
-  ]);
-  for (const py of [268, 504, 644]) wall(b, "wall", "x", Z(py), x0, sx, 2.6, 0.12);
-  // Hút chỉ, cắt dây room partition
-  wall(b, "wall", "z", X(1545), Z(560), z1, 2.6, 0.12, [{ a: Z(700) - 0.8, b: Z(700) + 0.8, h: 2.6 }]);
-  wall(b, "wall", "x", Z(560), X(1545), x1, 2.6, 0.12);
+  // Dải kho bên trái và phòng Hút chỉ: không còn vách ngăn (rà soát thực địa) — khu để mở.
 
   // Columns
   for (const px of COLUMN_XS)
@@ -163,7 +154,7 @@ export function buildRoof(b: Builder, rnd: Rnd) {
   const { x0, x1, z0, z1 } = edges(BUILDING);
   const top = WALL_H - 0.035;
   // Concrete beam grid (photos: deep downstand beams between columns + secondary beams)
-  for (const px of COLUMN_XS) b.box("ceiling", X(px), top - 0.3, BUILDING.z, 0.4, 0.6, BUILDING.d - 0.4);
+  for (const px of BEAM_XS) b.box("ceiling", X(px), top - 0.3, BUILDING.z, 0.4, 0.6, BUILDING.d - 0.4);
   for (const pz of [...COLUMN_ZS, 245, 764]) b.box("ceiling", BUILDING.x, top - 0.3, Z(pz), BUILDING.w - 0.4, 0.6, 0.4);
   for (let x = x0 + 3.6; x < x1 - 1; x += 3.6) b.box("ceiling", x, top - 0.16, BUILDING.z, 0.24, 0.32, BUILDING.d - 0.4);
 

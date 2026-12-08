@@ -23,10 +23,10 @@ export const DRONE_KEYS: Key[] = [
   { t: 24.5, pos: [-11.8, 2.3, 27.5], look: [-11.8, 2, 15] },
   // 4. Bay qua cửa, rẽ vào lối dọc giữa T6 Bệt và chuyền treo T3+5
   { t: 26.5, pos: [-12.2, 2.0, 20.2], look: [-16, 1.8, 14] },
-  { t: 28.5, pos: [-17.8, 2.0, 17.8], look: [-20.6, 1.8, 8] },
-  { t: 30.5, pos: [-20.6, 2.0, 11], look: [-20.6, 1.8, -4] },
-  { t: 34.5, pos: [-20.6, 2.1, -11], look: [-18, 2, -18] },
-  // 5. Lối trên dọc khu Rải chuyền
+  { t: 28.5, pos: [-19.2, 2.0, 18.0], look: [-23.3, 1.8, 8] },
+  { t: 30.5, pos: [-23.3, 2.0, 11], look: [-23.3, 1.8, -4] },
+  { t: 34.5, pos: [-23.3, 2.1, -11], look: [-20, 2, -18] },
+  // 5. Lối trên dọc khu để máy luân chuyển
   { t: 36.5, pos: [-16, 2.4, -16.8], look: [-5, 2, -16.5] },
   { t: 41, pos: [8, 2.6, -16.8], look: [20, 2, -16] },
   // 6. Rẽ vào chuyền treo T4+7, bay trên ray treo
@@ -223,11 +223,11 @@ export const CAPTIONS: Caption[] = [
     from: 11.5,
     to: 19.5,
     title: "Mặt bằng tổng thể",
-    sub: "6 chuyền treo · 3 khu may bệt · rải chuyền · kho, phối hàng, văn phòng",
+    sub: "6 chuyền treo · 3 khu may bệt · khu hoàn thành · kho, phối hàng, văn phòng",
     legend: true,
   },
   { from: 26.2, to: 34, title: "Lối đi chính", sub: "Cửa số 3 → giữa T6 Bệt và chuyền treo T3+5" },
-  { from: 36.2, to: 43, title: "Khu rải chuyền", sub: "Cấp bán thành phẩm cho đầu chuyền" },
+  { from: 36.2, to: 43, title: "Khu để máy luân chuyển", sub: "Máy may dự trữ, điều chuyển nhanh giữa các chuyền" },
   { from: 44.5, to: 51, title: "Chuyền treo T4+7", sub: "Hệ thống treo tự động · trạm may hai bên ray" },
-  { from: 54.5, to: 60, title: "XN2 · Bố trí sản xuất", sub: "Chuyền treo · May bệt · Kho & phối hàng", legend: true },
+  { from: 54.5, to: 60, title: "XN2 · Bố trí sản xuất", sub: "Chuyền treo · May bệt · Hoàn thành · Kho & phối hàng", legend: true },
 ];
