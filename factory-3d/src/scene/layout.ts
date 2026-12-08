@@ -66,8 +66,7 @@ export const ZONES: Zone[] = [
   { id: "ht_c1c", label: "Hoàn thành", kind: "done", r: rect(758, 694, 880, 764) },
   { id: "t28bet", label: "T2+8 · Bệt", kind: "bet", r: rect(980, 243, 1053, 565) },
   { id: "ht_t28", label: "Hoàn thành", kind: "done", r: rect(980, 571, 1053, 764) },
-  { id: "ht_c2a", label: "Hoàn thành", kind: "done", r: rect(1121, 606, 1236, 662) },
-  { id: "ht_c2c", label: "Hoàn thành", kind: "done", r: rect(1350, 606, 1478, 662) },
+  { id: "ht_c2b", label: "Hoàn thành", kind: "done", r: rect(1236, 606, 1350, 662) },
   { id: "maybet", label: "May – Bệt", kind: "bet", r: rect(1121, 668, 1450, 780) },
   { id: "chamcong", label: "Chấm công + Bảng thông báo", kind: "office", r: rect(1586, 212, 1612, 288) },
   { id: "dongthung", label: "Đóng thùng", kind: "done", r: rect(1545, 560, 1612, 664) },
@@ -80,15 +79,17 @@ export const ZONES: Zone[] = [
 ];
 
 // Chuyền treo: mỗi làn là một vòng ray chạy dọc trục z, trạm may hai bên.
-export type Lane = { id: string; label: string; r: Rect };
+/** `halves`: làn dùng chung cho 2 tổ — [tổ dãy trạm bên trái (x nhỏ), tổ dãy bên phải]. */
+export type Lane = { id: string; label: string; r: Rect; halves?: [string, string] };
 export const LANES: Lane[] = [
   // cụm trái dời sang trái 30 px cho cân đối sau khi T6 bỏ bớt 1 dãy
   { id: "c1a", label: "T3+5", r: rect(537, 245, 641, 690) },
   { id: "c1b", label: "T3+5", r: rect(641, 245, 758, 646) },
-  { id: "c1c", label: "T2+8", r: rect(758, 245, 880, 690) },
-  { id: "c2a", label: "T1", r: rect(1121, 245, 1236, 602) },
-  { id: "c2b", label: "T4+7", r: rect(1236, 245, 1350, 646) },
-  { id: "c2c", label: "T4+7", r: rect(1350, 245, 1478, 602) },
+  { id: "c1c", label: "T3+5 | T2+8", r: rect(758, 245, 880, 690), halves: ["T3+5", "T2+8"] },
+  // T1 trạm may chạy hết chiều dài; Hoàn thành của T4+7 nằm ở làn trong (c2b)
+  { id: "c2a", label: "T1", r: rect(1121, 245, 1236, 646) },
+  { id: "c2b", label: "T4+7", r: rect(1236, 245, 1350, 602) },
+  { id: "c2c", label: "T4+7", r: rect(1350, 245, 1478, 646) },
 ];
 
 // Khối đặc (cầu thang / WC) — ô đen trên bản vẽ.
