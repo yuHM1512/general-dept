@@ -2625,6 +2625,10 @@ async def ia_submit(
         session.add(chi_tiet)
     session.commit()
 
+    # Gửi email kết quả cho đơn vị ngay khi phiếu được lưu (chạy nền, không chặn người kiểm)
+    from app.audit_reminders import notify_ia_phieu_async
+    notify_ia_phieu_async(phieu.id)
+
     return RedirectResponse(url=f"/internal-audit/ia/result/{phieu.id}", status_code=303)
 
 
