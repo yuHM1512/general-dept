@@ -149,6 +149,13 @@ export function standing(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz 
 }
 
 const SPOOLS = ["#f4f4f4", "#1f2a44", "#c23b3b", "#2b2b2b", "#d8c39a"];
+const CUT = ["#2b2c31", "#1f2d47", "#34363b", "#6f5f45", "#3e4a3a", "#b9b2a5"];
+
+/** Deterministic 0..1 hash of a floor position (stable per station, independent of the build order). */
+function hash2(x: number, z: number) {
+  const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
 
 /**
  * Industrial lockstitch station: table, machine head (needle on the operator's left,
@@ -156,8 +163,9 @@ const SPOOLS = ["#f4f4f4", "#1f2a44", "#c23b3b", "#2b2b2b", "#d8c39a"];
  * The operator faces (fx, fz); `along` is the table's long side.
  */
 export function sewTable(b: Builder, x: number, z: number, along: Axis, len = 1.15, fx?: number, fz?: number) {
-  // default: operator in front of the long side
-  const fr = Frame.facing(b, x, z, fx ?? (along === "z" ? 1 : 0), fz ?? (along === "x" ? 1 : 0));
+  // default: operator in front of the long side; ±1.5° yaw so rows are not CG-perfect
+  const base = Frame.facing(b, x, z, fx ?? (along === "z" ? 1 : 0), fz ?? (along === "x" ? 1 : 0));
+  const fr = new Frame(b, x, z, base.yaw + (hash2(z, x) - 0.5) * 0.05);
   const top = 0.74;
   const d = 0.6;
   fr.put("box", "tableTop", 0, top - 0.02, 0, [d, 0.04, len]);
@@ -171,29 +179,22 @@ export function sewTable(b: Builder, x: number, z: number, along: Axis, len = 1.
   fr.put("box", "machineDark", 0.05, top - 0.17, 0.18, [0.18, 0.13, 0.16]);
   fr.put("box", "machineDark", -0.05, top - 0.12, -0.22, [0.14, 0.08, 0.2]);
   fr.put("box", "machineDark", -0.12, 0.05, 0.05, [0.26, 0.04, 0.16], -0.25);
-  // machine head: one cast body (bed + pillar + arm + needle head), JUKI/JACK style
+  // machine: Sculta-modelled casting (bevelled bed, arm, head, belt cover), dark parts
+  // (hand wheel with spokes, face plate, servo panel, tension knobs) and steel parts
+  // (needle/presser bar, foot, needle plate, bobbin winder, thread stand) — see scripts/sculta/
   const mf = -0.02;
-  fr.put("sewHead", "machine", mf, top, 0, [0.17, 1, 1]);
-  fr.put("rbox", "machine", mf, top + 0.012, 0, [0.19, 0.025, 0.5]); // bed plate
-  fr.put("box", "steel", mf + 0.02, top + 0.052, -0.17, [0.1, 0.004, 0.08]); // needle plate
-  fr.put("box", "machineDark", mf + 0.087, top + 0.2, -0.175, [0.006, 0.17, 0.1]); // face plate trim
-  fr.put("cyl", "steel", mf + 0.035, top + 0.075, -0.19, [0.01, 0.05, 0.01]); // needle bar
-  fr.put("box", "steel", mf + 0.045, top + 0.056, -0.19, [0.055, 0.01, 0.03]); // presser foot
-  fr.put("cyl", "machineDark", mf - 0.02, top + 0.37, -0.2, [0.02, 0.05, 0.02]); // thread take-up guide
-  // hand wheel (axis along s)
-  const hw = new THREE.Quaternion()
-    .copy(fr.yawQ)
-    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
-  b.addQ("cyl", "machineDark", fr.p(mf + 0.01, top + 0.29, 0.255), [0.13, 0.03, 0.13], hw);
-  // control panel (servo display) on the arm
-  fr.put("rbox", "monitor", mf + 0.09, top + 0.3, 0.06, [0.012, 0.055, 0.1]);
-  // thread stand at the back right with spools
-  fr.put("cyl", "steel", mf - 0.2, top + 0.3, 0.32, [0.012, 0.6, 0.012]);
-  fr.put("box", "steel", mf - 0.2, top + 0.6, 0.32, [0.02, 0.01, 0.2]);
-  for (const s of [-0.06, 0.06]) {
-    const c = SPOOLS[Math.floor(Math.abs(x * 7 + z * 13 + s * 50)) % SPOOLS.length];
-    fr.put("cone", "tint", mf - 0.2, top + 0.1, 0.32 + s, [0.07, 0.12, 0.07], 0, c);
+  fr.put("sewBody", "machine", mf, top, 0, [1, 1, 1]);
+  fr.put("sewDark", "machineDark", mf, top, 0, [1, 1, 1]);
+  fr.put("sewSteel", "steel", mf, top, 0, [1, 1, 1]);
+  // thread cones under the stand's cross bar (stand at s = 0.17, bar along f)
+  for (const k of [0, 1]) {
+    const c = SPOOLS[Math.floor(Math.abs(x * 7 + z * 13 + k * 3)) % SPOOLS.length];
+    fr.put("cone", "tint", mf - 0.09 - k * 0.1, top + 0.06, 0.17, [0.07, 0.12, 0.07], 0, c);
   }
+  // work on the table: a stack of cut pieces on the right, sometimes a finished bundle on the left
+  const h = hash2(x, z);
+  if (h < 0.85) fr.put("box", "tint", 0.06, top + 0.012, 0.42, [0.26, 0.02 + h * 0.03, 0.2], 0, CUT[Math.floor(h * 97) % CUT.length]);
+  if (h > 0.45) fr.put("box", "tint", 0.02, top + 0.01, -0.44, [0.24, 0.02, 0.18], 0, CUT[Math.floor(h * 53) % CUT.length]);
   // small LED lamp under the arm
   fr.put("box", "led", mf + 0.04, top + 0.27, -0.06, [0.02, 0.01, 0.06]);
 }

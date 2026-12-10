@@ -3,7 +3,8 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { FactoryEnvironment } from "./environment";
+import { variantOf } from "./bevel";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { safeNormals, Batches, Builder, rng } from "./builder";
 import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTexture } from "./materials";
@@ -48,9 +49,11 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
     const pm = new THREE.PMREMGenerator(gl);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    const hall = new FactoryEnvironment();
+    const env = pm.fromScene(hall, 0.03).texture;
+    hall.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.35;
+    scene.environmentIntensity = 0.4;
     scene.fog = new THREE.Fog("#cdd6de", 110, 480);
     return () => {
       env.dispose();
@@ -399,7 +402,9 @@ export function CameraRig({ t }: { t: number }) {
 /** Roof + ceiling + perimeter walls transparency: 1 = shown, 0 = hidden (mutates shared materials). */
 export function applyRoofOpacity(opacity: number) {
   const m = mats();
-  for (const mat of [...FADE_KEYS.map((k) => m[k]), ...WALL_FADE_KEYS.map((k) => m[k]), signMat]) {
+  const base = [...FADE_KEYS.map((k) => m[k]), ...WALL_FADE_KEYS.map((k) => m[k]), signMat];
+  const all = [...base, ...base.map(variantOf).filter((v): v is THREE.Material => !!v)];
+  for (const mat of all) {
     mat.opacity = opacity;
     mat.depthWrite = opacity > 0.98;
     mat.visible = opacity > 0.01;

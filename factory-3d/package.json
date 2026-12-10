@@ -9,6 +9,7 @@
     "render:draft": "remotion render XN2Flythrough out/xn2-draft.mp4 --scale=0.5",
     "still": "remotion still XN2Flythrough out/still.png",
     "typecheck": "tsc --noEmit",
+    "build:assets": "node scripts/build-assets.mjs",
     "build:web": "esbuild web/viewer.tsx --bundle --minify --format=iife --target=es2020 --jsx=automatic --legal-comments=none --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../static/3d/xn2-viewer.js",
     "build:video-web": "remotion ffmpeg -y -i out/xn2-flythrough.mp4 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -movflags +faststart -an ../static/3d/xn2-flythrough.mp4",
     "build:plan": "esbuild scripts/plan.ts --bundle --platform=node --format=cjs --outfile=out/plan.cjs --log-level=warning && node out/plan.cjs ../static/3d/xn2-plan.svg"
@@ -29,6 +30,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "esbuild": "^0.28.2",
+    "sculta-3d": "^0.4.6",
     "typescript": "^5.9.3"
   }
 }

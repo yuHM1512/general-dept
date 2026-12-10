@@ -8,6 +8,7 @@ import {
   BrightnessContrastEffect,
   HueSaturationEffect,
   EffectComposer,
+  Effect,
   EffectPass,
   RenderPass,
   SMAAEffect,
@@ -21,6 +22,15 @@ import { BUILDING } from "./layout";
 const OVERLAY_LAYER = 1; // keep in sync with Scene.tsx
 
 export type FxQuality = "high" | "low";
+
+/**
+ * HueSaturationEffect boosts saturation without clamping at 0: near-black tinted pixels (hair,
+ * dark trousers) go negative, and the final linear→sRGB pow() turns them into NaN = white blobs.
+ */
+const clampEffect = () =>
+  new Effect("ClampNonNegative", `void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+    outputColor = vec4(max(inputColor.rgb, vec3(0.0)), inputColor.a);
+  }`);
 
 /** Screen-space post-processing stack (driven manually so it also works with Remotion's frameloop="never"). */
 export function PostFX({ quality = "high", vignette = true }: { quality?: FxQuality; vignette?: boolean }) {
@@ -39,6 +49,7 @@ export function PostFX({ quality = "high", vignette = true }: { quality?: FxQual
       new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
       new BrightnessContrastEffect({ brightness: -0.02, contrast: 0.12 }),
       new HueSaturationEffect({ saturation: 0.16 }),
+      clampEffect(),
       ...(vignette ? [new VignetteEffect({ offset: 0.28, darkness: 0.42 })] : []),
     ];
     c.addPass(new EffectPass(camera, ...effects));
