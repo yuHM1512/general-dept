@@ -9,9 +9,10 @@ import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP } fro
 import { serviceRooms, storageAreas } from "./kit/areas";
 
 /** All static primitives; `opts.people` records workers instead of building their bodies. */
-export function buildStatic(opts: { people?: boolean } = {}) {
+export function buildStatic(opts: { people?: boolean; realPeople?: boolean } = {}) {
   const b = new Builder();
   if (opts.people) b.people = [];
+  b.realPeople = opts.realPeople ?? true;
   const rnd = rng(29);
   buildExterior(b, rnd);
   buildShell(b, rnd);

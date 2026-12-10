@@ -18,6 +18,7 @@ import {
 } from "postprocessing";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { BUILDING } from "./layout";
+import { GTAOEffectPass } from "./gtao";
 
 const OVERLAY_LAYER = 1; // keep in sync with Scene.tsx
 
@@ -33,7 +34,7 @@ const clampEffect = () =>
   }`);
 
 /** Screen-space post-processing stack (driven manually so it also works with Remotion's frameloop="never"). */
-export function PostFX({ quality = "high", vignette = true }: { quality?: FxQuality; vignette?: boolean }) {
+export function PostFX({ quality = "high", vignette = true, ao = 1 }: { quality?: FxQuality; vignette?: boolean; ao?: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -42,8 +43,8 @@ export function PostFX({ quality = "high", vignette = true }: { quality?: FxQual
   const composer = useMemo(() => {
     const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType });
     c.addPass(new RenderPass(scene, camera));
-    // Contact darkening is baked as soft decals (builder "contact" material): screen-space AO
-    // produced edge speckles in headless rendering, and decals are much cheaper on office PCs.
+    // GTAO (three.js) on top of the baked contact decals; off in low quality (office PCs).
+    if (high && ao > 0) c.addPass(new GTAOEffectPass(scene, camera, ao));
     const effects = [
       new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.6, luminanceSmoothing: 0.3, intensity: 0.9, radius: 0.55 }),
       new ToneMappingEffect({ mode: ToneMappingMode.AGX }),
@@ -56,7 +57,7 @@ export function PostFX({ quality = "high", vignette = true }: { quality?: FxQual
     c.addPass(new EffectPass(camera, new SMAAEffect()));
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl, scene, camera, high, vignette]);
+  }, [gl, scene, camera, high, vignette, ao]);
   useEffect(() => {
     const prev = gl.toneMapping;
     gl.toneMapping = THREE.NoToneMapping;

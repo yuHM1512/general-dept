@@ -183,11 +183,18 @@ for vi, (name, kind, tweaks, hair, clothes) in enumerate(VARIANTS):
     h, rig = make_human(tweaks, hair, clothes)
     fwd = facing(rig)
     pose(rig, kind, fwd)
+    bpy.context.view_layer.update()
+    hb = rig.pose.bones["head"]
+    head_pos = rig.matrix_world @ hb.head
+    head_up = (rig.matrix_world.to_3x3() @ hb.matrix.to_3x3().col[1]).normalized()
     body = bake(h, rig, name)
     # put the soles on z = 0, centre the pelvis on the origin, face −Y (= +X after the instance yaw)
     bb = [body.matrix_world @ Vector(c) for c in body.bound_box]
     zmin = min(v.z for v in bb)
     body.location.z -= zmin
+    # head joint (base of skull) + skull axis, for the web version's bouffant cap
+    body["head"] = (head_pos.x, head_pos.y, head_pos.z - zmin)
+    body["head_up"] = tuple(head_up)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     bpy.context.view_layer.objects.active = body

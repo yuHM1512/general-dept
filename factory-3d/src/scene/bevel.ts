@@ -2,8 +2,8 @@
 // (~1.2 cm), whatever the instance's non-uniform scale. Edges catch the light like real
 // furniture / castings instead of reading as flat CG cardboard.
 //
-// How: the geometry is a unit box whose every vertex lies on an edge band (grid coords
-// ±0.5 and ±(0.5 − e0)); position = sign·(0.5 − e0) + normal·e0. In the vertex shader the
+// How: the geometry is a unit box (every vertex on a corner, ±0.5) whose normals encode the
+// edge band (grid coords ±0.5 and ±(0.5 − e0) → band direction). In the vertex shader the
 // band is rebuilt in world units from the instance scale: sign·(0.5 − r/s) + normal·r/s.
 // One band segment + smoothly interpolated normals ⇒ looks rounded at 108 tris/box.
 import * as THREE from "three";
@@ -24,7 +24,10 @@ export function bevelBoxGeometry() {
     inner.set(Math.sign(x), Math.sign(y), Math.sign(z)).multiplyScalar(0.5 - E0);
     off.set(x, y, z).sub(inner).normalize();
     nor.setXYZ(i, off.x, off.y, off.z);
-    pos.setXYZ(i, inner.x + off.x * E0, inner.y + off.y * E0, inner.z + off.z * E0);
+    // stored as the exact box corner: code paths without the patch (AO G-buffer, raycast,
+    // bounds) see a perfect box (band triangles collapse to zero area); the patched shader
+    // only needs sign(position) + the band normal
+    pos.setXYZ(i, Math.sign(x) * 0.5, Math.sign(y) * 0.5, Math.sign(z) * 0.5);
   }
   pos.needsUpdate = true;
   nor.needsUpdate = true;

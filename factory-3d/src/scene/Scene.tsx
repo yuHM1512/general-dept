@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
 import { FactoryEnvironment } from "./environment";
@@ -13,6 +13,51 @@ import { RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { droneAt } from "./timeline";
 
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
+
+/**
+ * Single-cascade take on three.js CSM: the sun's shadow frustum follows what the camera looks at
+ * and shrinks when the camera is close, so close-ups get ~1 cm shadow texels instead of 3 cm
+ * (whole-site frustum). Snapped to whole texels in light space to avoid shimmering while moving.
+ */
+const _dir = new THREE.Vector3();
+const _focus = new THREE.Vector3();
+const _ls = new THREE.Matrix4();
+const _lsInv = new THREE.Matrix4();
+function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number) {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    const l = light.current;
+    if (!l) return;
+    camera.getWorldDirection(_dir);
+    const h = Math.max(camera.position.y, 0.5);
+    // look-at point on the floor (or a point ahead when looking level / up)
+    const t = _dir.y < -0.05 ? Math.min(h / -_dir.y, 120) : 30;
+    _focus.copy(camera.position).addScaledVector(_dir, t * 0.6);
+    _focus.y = 0;
+    const dist = camera.position.distanceTo(_focus);
+    const half = THREE.MathUtils.clamp(dist * 1.6 + 6, 14, 62);
+    // snap the focus to the texel grid of the light's view
+    _ls.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    _lsInv.copy(_ls).invert();
+    const texel = (2 * half) / size;
+    _focus.applyMatrix4(_lsInv);
+    _focus.x = Math.round(_focus.x / texel) * texel;
+    _focus.y = Math.round(_focus.y / texel) * texel;
+    _focus.applyMatrix4(_ls);
+    l.target.position.copy(_focus);
+    l.target.updateMatrixWorld();
+    l.position.copy(_focus).addScaledVector(SUN_DIR, 160);
+    const c = l.shadow.camera;
+    const vh = half * (48 / 62);
+    if (c.right !== half || c.top !== vh) {
+      c.left = -half;
+      c.right = half;
+      c.top = vh;
+      c.bottom = -vh;
+      c.updateProjectionMatrix();
+    }
+  });
+}
 
 function Atmosphere({ shadowSize }: { shadowSize: number }) {
   const scene = useThree((s) => s.scene);
@@ -42,11 +87,14 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
     return s;
   }, []);
   const sun = SUN_DIR.clone().multiplyScalar(160);
+  const light = useRef<THREE.DirectionalLight>(null);
+  useShadowFit(light, shadowSize);
   return (
     <>
       <primitive object={sky} />
       <hemisphereLight args={["#eef2f6", "#8c7b62", 1.15]} />
       <directionalLight
+        ref={light}
         castShadow
         position={sun}
         intensity={3.1}
@@ -326,12 +374,14 @@ type WorldProps = {
   /** Animation time (s) for the hangers; omit to render hangers yourself. */
   t?: number;
   shadowSize?: number;
+  /** GTAO buffer scale (1 = full res, 0.5 = half res for the web viewer, 0 = off). */
+  ao?: number;
   /** Realism pass (AO, bloom, glossy floor, haze). */
   fx?: FxQuality | "off";
 };
 
 /** The whole XN2 factory, independent of Remotion (used by the video and the web viewer). */
-export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high" }: WorldProps) {
+export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high", ao = 1 }: WorldProps) {
   const b = useMemo(buildStatic, []);
   useLayoutEffect(() => applyRoofOpacity(roof), [roof]);
   return (
@@ -346,7 +396,7 @@ export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high" 
         <>
           <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />
           <DepthHaze />
-          {/*POST*/}<PostFX quality={fx} />
+          {/*POST*/}<PostFX quality={fx} ao={ao} />
         </>
       )}
     </>

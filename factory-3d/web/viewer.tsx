@@ -140,7 +140,7 @@ function Viewer({ initial, register, onChange, onReady }: {
       }}
       style={{ width: "100%", height: "100%", touchAction: "none" }}
     >
-      <FactoryWorld roof={initial.roof ? 1 : 0} overlay={state.labels ? 1 : 0} shadowSize={state.hq ? 2048 : 1024} fx={state.hq ? "high" : "low"} />
+      <FactoryWorld roof={initial.roof ? 1 : 0} overlay={state.labels ? 1 : 0} shadowSize={state.hq ? 2048 : 1024} fx={state.hq ? "high" : "low"} ao={0.5} />
       <RoofFader on={state.roof} />
       <LiveHangers running={state.animate} />
       <Controls view={view} nonce={nonce} autoRotate={state.autoRotate} />

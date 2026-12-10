@@ -60,3 +60,12 @@ npm run build:blender-video    # ghép nhãn khu vực + phụ đề (compositio
 
 File: `blender/make_people.py` (người), `blender/build_scene.py` (cảnh), `blender/render.py` (render GPU),
 `src/BlenderVideo.tsx` (overlay), `scripts/blender-stills.mjs` (ảnh tĩnh/poster cho app).
+
+## Bản 3D tương tác — nâng cấp theo three.js (v3)
+
+- **Người thật**: 6 mẫu MakeHuman (CC0) giảm còn ~4.600 tam giác/người, vẽ bằng InstancedMesh, tô màu áo/quần theo từng công nhân,
+  thêm mũ trùm tóc + khẩu trang. Sinh lại: `npm run build:blender-people` rồi
+  `F:/Tools/Blender/blender.exe -b out/blender/people.blend --python blender/export_people_web.py -- src/scene/assets/people.gen.ts`.
+- **GTAO** (three.js `GTAOPass`) trong bộ hậu kỳ: bóng tiếp xúc gầm bàn, chân ghế, góc tường (`src/scene/gtao.ts`);
+  web dùng nửa độ phân giải, tắt khi tắt "Chất lượng cao".
+- **Bóng đổ bám theo camera** (ý tưởng CSM): vùng bóng của mặt trời co lại khi nhìn gần → bóng sắc nét (`useShadowFit` trong `Scene.tsx`).

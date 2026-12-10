@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Builder, type Shape, type V3 } from "../builder";
+import { HUMANS, type HumanPart } from "../assets/people";
 import type { MatKey } from "../materials";
 
 type Rnd = () => number;
@@ -79,6 +80,37 @@ function head(fr: Frame, f: number, y: number, lk: Look, pitch: number, turn = 0
 }
 
 /** Seated sewing operator facing (fx, fz), working at a 0.74 m table. */
+const PART_MAT: Record<HumanPart, MatKey> = { skin: "skin", hair: "hair", shirt: "shirt", pants: "pants", shoes: "pants", eyes: "hair" };
+const SEATED = HUMANS.filter((h) => h.kind === "seated");
+const STANDING = HUMANS.filter((h) => h.kind === "standing");
+
+/**
+ * Realistic worker (MakeHuman mesh) at the frame origin, tinted with the worker's look, plus the
+ * bouffant cap and cloth mask garment workers wear (photos).
+ */
+function human(fr: Frame, kind: "seated" | "standing", sc: number, lk: Look, x: number, z: number) {
+  const pool = kind === "seated" ? SEATED : STANDING;
+  if (!pool.length) return false;
+  const h = pool[Math.floor(hash2(x * 1.7, z * 2.3) * 977) % pool.length];
+  for (const part of Object.keys(h.parts) as HumanPart[]) {
+    const c = part === "skin" ? lk.skin : part === "shirt" ? lk.shirt : part === "pants" ? lk.pants : part === "shoes" ? "#2a2d33" : undefined;
+    fr.put(`hum:${h.name}:${part}`, PART_MAT[part], 0, 0, 0, [sc, sc, sc], 0, c);
+  }
+  // skull axis in the local f/y plane -> cap + mask follow the head tilt
+  const [hf, hy] = [h.head[0] * sc, h.head[1] * sc];
+  const [uf, uy] = [h.up[0], h.up[1]];
+  const skull = Math.hypot(h.crown[0] - h.head[0], h.crown[1] - h.head[1]) * sc; // skull base → crown
+  const pitch = Math.atan2(uf, uy);
+  const at = (alongUp: number, fwd: number): [number, number] => [hf + uf * alongUp + uy * fwd, hy + uy * alongUp - uf * fwd];
+  // bouffant cap: crown sits just inside the cap's top, brim around the hairline
+  const capH = 0.175 * sc; // gathered cap covers the hair down to the ears
+  const [cf, cy] = at(skull + 0.018 - capH / 2, -0.028);
+  fr.put("sph", lk.cap, cf, cy, 0, [0.235 * sc, capH, 0.215 * sc], pitch);
+  const [mf, my] = at(skull * 0.28, 0.085 * sc);
+  fr.put("sph", "mask", mf, my, 0, [0.07 * sc, 0.1 * sc, 0.135 * sc], pitch);
+  return true;
+}
+
 export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 0) {
   const fr = Frame.facing(b, x, z, fx, fz);
   const lk = look(rnd);
@@ -100,6 +132,8 @@ export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 
     // sequence (and therefore the rest of the layout) stays identical to the web version
     b.people.push({ kind: "seated", x, z, yaw: fr.yaw, sc, lean, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
     fr.b = new Builder();
+  } else if (b.realPeople && human(fr, "seated", sc, lk, x, z)) {
+    fr.b = new Builder(); // primitive body below only keeps the random sequence identical
   }
   // pelvis + legs (tapered thigh/shin), shoes
   fr.put("sph", "pants", 0.02, 0.55, 0, [0.29 * sc, 0.19, 0.35 * sc], 0, lk.pants);
@@ -138,6 +172,8 @@ export function standing(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz 
   fr.shadow(0.04, 0, 0.7, 0.6);
   if (b.people) {
     b.people.push({ kind: "standing", x, z, yaw: fr.yaw, sc, lean: 0, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
+    fr.b = new Builder();
+  } else if (b.realPeople && human(fr, "standing", sc, lk, x, z)) {
     fr.b = new Builder();
   }
   for (const s of [-1, 1]) {

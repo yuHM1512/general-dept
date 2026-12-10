@@ -3,11 +3,13 @@ import { useLayoutEffect, useRef } from "react";
 import { FADE_KEYS, mats, NO_SHADOW, type MatKey } from "./materials";
 import { bevelBoxGeometry, bevelDepthMaterial, bevelVariant } from "./bevel";
 import { sewMachineGeometry } from "./assets/sewMachine";
+import { HUMANS } from "./assets/people";
 
 export type V3 = [number, number, number];
 export type Shape =
   | "box" | "bbox" | "cyl" | "sph" | "cone" | "taper" | "torso" | "rbox" | "decal"
-  | "sewBody" | "sewDark" | "sewSteel";
+  | "sewBody" | "sewDark" | "sewSteel"
+  | `hum:${string}`; // realistic worker part: hum:<variant>:<part>
 type Item = { p: V3; s: V3; r?: V3; c?: string };
 type Group = { key: string; shape: Shape; mat: MatKey; items: Item[] };
 
@@ -60,7 +62,7 @@ function roundedBox() {
 
 const SEW = sewMachineGeometry();
 
-export const GEOM: Record<Shape, THREE.BufferGeometry> = {
+export const GEOM: Record<string, THREE.BufferGeometry> = {
   box: new THREE.BoxGeometry(1, 1, 1),
   bbox: bevelBoxGeometry(),
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
@@ -74,6 +76,7 @@ export const GEOM: Record<Shape, THREE.BufferGeometry> = {
   sewDark: SEW.dark,
   sewSteel: SEW.steel,
 };
+for (const h of HUMANS) for (const [part, g] of Object.entries(h.parts)) GEOM[`hum:${h.name}:${part}`] = g!;
 
 /** Boxes that stay sharp: overhead / emissive / flat markings / UV-mapped screens, and slivers. */
 const NO_BEVEL = new Set<MatKey>([...FADE_KEYS, "contact", "yellow", "tvScreen", "led", "grass", "asphalt"]);
@@ -106,6 +109,8 @@ export class Builder {
   groups = new Map<string, Group>();
   /** When set, worker bodies are recorded here instead of being built from primitives. */
   people: Person[] | null = null;
+  /** Workers as realistic human meshes (MakeHuman) instead of primitive bodies. */
+  realPeople = false;
 
   private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string) {
     if (shape === "box" && !NO_BEVEL.has(mat) && Math.min(Math.abs(s[0]), Math.abs(s[1]), Math.abs(s[2])) >= MIN_BEVEL_SIZE) shape = "bbox";

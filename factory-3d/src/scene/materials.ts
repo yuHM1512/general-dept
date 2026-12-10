@@ -221,7 +221,7 @@ function createMaterials() {
     stool: std("#e2e2dc"),
     shirt: std("#f7f7f3"),
     pants: std("#2b3340"),
-    skin: std("#d9a982", { roughness: 0.7 }),
+    skin: std("#e2bd9f", { roughness: 0.62 }),
     hair: std("#1c1814", { roughness: 0.9 }),
     mask: std("#eef3f6", { roughness: 0.9 }),
     led: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: new THREE.Color("#fff6e0"), emissiveIntensity: 2 }),
