@@ -120,6 +120,9 @@ Output đã build được commit vào `static/3d/`: `xn2-viewer.js` (bundle vie
 Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer), `npm run build:plan` (mặt bằng 2D),
 `npm run render && npm run build:video-web` (video). Máy may dựng bằng Sculta lúc build
 (`scripts/sculta/sew-machine.mjs` → `npm run build:assets` → `src/scene/assets/sewMachine.gen.ts`, rồi `build:web`).
+**Bản Blender** (phiên bản 2, render Cycles, người MakeHuman CC0): `npm run export:blender` → `build:blender-people`
+→ `build:blender-scene` → `render:blender` → `build:blender-video` → `static/3d/xn2-blender-flythrough.mp4` + `static/3d/blender/*.jpg`;
+hiện ở tab "Bản Blender" (field `blender_*` trong `FactoryModel`). Blender portable ở `F:/Tools/Blender/`.
 Chi tiết: `factory-3d/README.md`.
 
 ## Database

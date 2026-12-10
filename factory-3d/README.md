@@ -39,3 +39,24 @@ Máy may được dựng bằng [Sculta](https://github.com/wrong-nebula/sculta)
 **chỉ lúc build**: `build:assets` chạy script Sculta-Pipe → GLB → nhúng thành dữ liệu base64 trong
 `sewMachine.gen.ts` (có commit). Runtime không cần Sculta; `sculta-3d` (GPL-3.0) chỉ là devDependency.
 Camera và móc treo chạy theo số frame (không dùng đồng hồ) → render luôn ổn định, không giật.
+
+## Bản Blender (phiên bản 2 — render Cycles)
+
+Bản web (viewer + video Remotion) giữ nguyên. Bản Blender dựng **cùng mô hình** (xuất từ `world.ts`) rồi render
+bằng Blender Cycles: ánh sáng dội thật, vật liệu gạch/kim loại/vải, công nhân là người 3D thật (MakeHuman/MPFB, CC0).
+Trên app: tab **Bản Blender** trong `/hdkp/3d-model/xn2` (chỉ hiện khi đã có file trong `static/3d/`).
+
+Yêu cầu: Blender ≥ 4.2 tại `F:/Tools/Blender/blender.exe` (bản portable), extension **MPFB** + gói
+`makehuman_system_assets_cc0` giải nén vào thư mục dữ liệu MPFB (`…/extensions/.user/user_default/mpfb/data`).
+GPU NVIDIA (OptiX) — RTX 4070 Ti ≈ 3–4 giây/khung, 1.800 khung ≈ 1,5–2 giờ.
+
+```bash
+npm run export:blender         # scene.glb + scene.json (camera, ray treo, vị trí công nhân) → out/blender
+npm run build:blender-people   # 6 biến thể người (ngồi may / đứng) → out/blender/people.blend
+npm run build:blender-scene    # vật liệu, ánh sáng, camera, chuyền chạy, công nhân → out/blender/xn2.blend
+npm run render:blender         # PNG → out/blender/frames (chạy lại được, bỏ qua khung đã có)
+npm run build:blender-video    # ghép nhãn khu vực + phụ đề (composition XN2Blender) → static/3d/xn2-blender-flythrough.mp4 + ảnh tĩnh
+```
+
+File: `blender/make_people.py` (người), `blender/build_scene.py` (cảnh), `blender/render.py` (render GPU),
+`src/BlenderVideo.tsx` (overlay), `scripts/blender-stills.mjs` (ảnh tĩnh/poster cho app).

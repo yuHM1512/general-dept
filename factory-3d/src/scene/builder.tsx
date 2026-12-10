@@ -60,7 +60,7 @@ function roundedBox() {
 
 const SEW = sewMachineGeometry();
 
-const GEOM: Record<Shape, THREE.BufferGeometry> = {
+export const GEOM: Record<Shape, THREE.BufferGeometry> = {
   box: new THREE.BoxGeometry(1, 1, 1),
   bbox: bevelBoxGeometry(),
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
@@ -86,8 +86,26 @@ const JITTER = new Set<MatKey>(["tableTop", "cabinet", "stool", "machine", "card
  * Collects static primitives grouped by (shape, material); each group is drawn as a
  * single InstancedMesh. All coordinates are world-space metres.
  */
+/** A worker placement (Blender export replaces the primitive body with a real human model). */
+export type Person = {
+  kind: "seated" | "standing";
+  x: number;
+  z: number;
+  /** Facing angle around +Y (three.js), radians; forward = (cos, 0, −sin). */
+  yaw: number;
+  /** Body scale factor, forward lean (seated). */
+  sc: number;
+  lean: number;
+  skin: string;
+  shirt: string;
+  pants: string;
+  cap: string;
+};
+
 export class Builder {
   groups = new Map<string, Group>();
+  /** When set, worker bodies are recorded here instead of being built from primitives. */
+  people: Person[] | null = null;
 
   private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string) {
     if (shape === "box" && !NO_BEVEL.has(mat) && Math.min(Math.abs(s[0]), Math.abs(s[1]), Math.abs(s[2])) >= MIN_BEVEL_SIZE) shape = "bbox";

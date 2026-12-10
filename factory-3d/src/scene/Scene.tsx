@@ -5,44 +5,14 @@ import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
 import { FactoryEnvironment } from "./environment";
 import { variantOf } from "./bevel";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { safeNormals, Batches, Builder, rng } from "./builder";
+import { Batches } from "./builder";
+import { buildStatic, garmentGeometry, hangerGeometry, hangerLoops, hasCloth, laneClothColor, laneSpeed } from "./world";
 import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTexture } from "./materials";
-import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
-import { buildExterior, buildRoof, buildShell } from "./kit/building";
-import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP, RAIL_Y } from "./kit/lines";
-import { serviceRooms, storageAreas } from "./kit/areas";
+import { AISLES, ANNEX, BUILDING, edges, KIND_COLORS, LANES, PARAPET_H, ZONES } from "./layout";
+import { RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { droneAt } from "./timeline";
 
-const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
-
-function buildStatic() {
-  const b = new Builder();
-  const rnd = rng(29);
-  buildExterior(b, rnd);
-  buildShell(b, rnd);
-  buildRoof(b, rnd);
-  for (const l of LANES) hangerLane(b, l, rnd);
-  const z = (id: string) => ZONES.find((q) => q.id === id)!.r;
-  for (const f of FLAT_LINES) flatLine(b, z(f.zone), f.axis, f.rows, rnd);
-  machineStore(b, z("luan1"), rnd);
-  machineStore(b, z("luan2"), rnd);
-  for (const zn of ZONES) if (zn.kind === "done") finishing(b, zn.r, rnd, zn.id === "dongthung" ? "pack" : "qc");
-  storageAreas(b, rnd);
-  serviceRooms(b, rnd);
-  // yellow floor marking around production zones
-  const outline = (r: Rect) => {
-    const { x0, x1, z0, z1 } = edges(r);
-    const w = 0.08;
-    b.box("yellow", r.x, 0.012, z0, r.w, 0.012, w);
-    b.box("yellow", r.x, 0.012, z1, r.w, 0.012, w);
-    b.box("yellow", x0, 0.012, r.z, w, 0.012, r.d);
-    b.box("yellow", x1, 0.012, r.z, w, 0.012, r.d);
-  };
-  for (const zn of ZONES) if (zn.kind !== "office") outline(zn.r);
-  for (const l of LANES) outline(l.r);
-  return b;
-}
+export const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
 
 function Atmosphere({ shadowSize }: { shadowSize: number }) {
   const scene = useThree((s) => s.scene);
@@ -149,83 +119,20 @@ function FacadeSign() {
   );
 }
 
-function hangerGeometry() {
-  const bar = new THREE.BoxGeometry(0.36, 0.03, 0.025);
-  const hook = new THREE.TorusGeometry(0.035, 0.006, 6, 14, Math.PI * 1.3);
-  hook.rotateZ(-0.2);
-  hook.translate(0, 0.075, 0);
-  const stem = new THREE.CylinderGeometry(0.005, 0.005, 0.05, 6);
-  stem.translate(0, 0.03, 0);
-  const jawL = new THREE.BoxGeometry(0.05, 0.07, 0.035);
-  jawL.translate(-0.15, -0.045, 0);
-  const jawR = jawL.clone();
-  jawR.translate(0.3, 0, 0);
-  return safeNormals(mergeGeometries([bar, hook, stem, jawL, jawR])!);
-}
-
-function garmentGeometry() {
-  // Jacket hanging from the clamp: shoulders, set-in sleeves, flared hem; soft (bevelled) cloth.
-  const sh = new THREE.Shape();
-  sh.moveTo(-0.07, 0);
-  sh.quadraticCurveTo(0, -0.03, 0.07, 0); // neckline
-  sh.lineTo(0.19, -0.04); // shoulder
-  sh.lineTo(0.27, -0.36); // sleeve outer
-  sh.lineTo(0.2, -0.38); // cuff
-  sh.lineTo(0.165, -0.16); // underarm
-  sh.quadraticCurveTo(0.17, -0.42, 0.2, -0.66); // side seam, slight flare
-  sh.quadraticCurveTo(0, -0.69, -0.2, -0.66); // hem
-  sh.quadraticCurveTo(-0.17, -0.42, -0.165, -0.16);
-  sh.lineTo(-0.2, -0.38);
-  sh.lineTo(-0.27, -0.36);
-  sh.lineTo(-0.19, -0.04);
-  sh.lineTo(-0.07, 0);
-  const g = new THREE.ExtrudeGeometry(sh, {
-    depth: 0.02,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.012,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  g.translate(0, -0.07, -0.01);
-  // gentle body volume: bulge the middle of the panel
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const k = Math.max(0, 1 - Math.abs(x) / 0.2) * Math.min(1, Math.max(0, (-y - 0.1) / 0.3));
-    pos.setZ(i, z * (1 + k * 1.6));
-  }
-  return safeNormals(g);
-}
-
 /** Pink clamp hangers carrying cut garment pieces around each rail loop. */
 export function Hangers({ t }: { t: number }) {
-  const SPACING = 0.32;
-  const loops = useMemo(
-    () =>
-      LANES.map((l) => {
-        const r = laneRail(l);
-        const straight = r.ze - r.zs;
-        const per = 2 * straight + 2 * (RAIL_GAP * 2);
-        return { ...r, straight, per, n: Math.floor(per / SPACING) };
-      }),
-    [],
-  );
+  const loops = useMemo(hangerLoops, []);
   const total = loops.reduce((a, l) => a + l.n, 0);
   const hookRef = useRef<THREE.InstancedMesh>(null);
   const clothRef = useRef<THREE.InstancedMesh>(null);
   const geo = useMemo(() => ({ hook: hangerGeometry(), cloth: garmentGeometry() }), []);
-  const clothColors = ["#262a33", "#1f2d47", "#34363b", "#6f5f45", "#3e4a3a", "#7a2f35"];
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     const col = new THREE.Color();
     let k = 0;
     for (const [li, l] of loops.entries()) {
-      const speed = 0.38 + li * 0.03;
-      // each lane runs one style/colour, like a real line
-      const laneColor = clothColors[li % clothColors.length];
+      const speed = laneSpeed(li);
+      const laneColor = laneClothColor(li);
       for (let i = 0; i < l.n; i++) {
         let s = ((((i / l.n) * l.per + t * speed) % l.per) + l.per) % l.per;
         let x: number;
@@ -254,7 +161,7 @@ export function Hangers({ t }: { t: number }) {
         o.scale.setScalar(1);
         o.updateMatrix();
         hookRef.current!.setMatrixAt(k, o.matrix);
-        const has = (i * 7 + li) % 4 !== 0; // ~25% empty hangers returning
+        const has = hasCloth(i, li);
         if (!has) o.scale.setScalar(0.0001);
         o.updateMatrix();
         clothRef.current!.setMatrixAt(k, o.matrix);
@@ -327,8 +234,8 @@ function labelTexture(title: string, sub: string | undefined, color: string) {
 /** Render layer for screen-space-clean overlays (drawn after post-processing). */
 export const OVERLAY_LAYER = 1;
 
-/** Zone labels (sprites) + translucent floor tint by zone kind. */
-function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
+/** Zone labels (sprites) + translucent floor tint by zone kind (tints off: labels only, e.g. over Blender frames). */
+export function Overlays({ opacity, onTop, tints: withTints = true }: { opacity: number; onTop: boolean; tints?: boolean }) {
   const items = useMemo(() => {
     const zoneItems = ZONES.filter((z) => z.id !== "luan2").map((z) => ({
       r: z.r,
@@ -369,7 +276,7 @@ function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
   if (opacity <= 0.001) return null;
   return (
     <>
-      {tints.map((t, i) => (
+      {withTints && tints.map((t, i) => (
         <mesh key={`t${i}`} rotation-x={-Math.PI / 2} position={[t.r.x, 0.03, t.r.z]} material={tintMats[i]} renderOrder={2}>
           <planeGeometry args={[t.r.w - 0.2, t.r.d - 0.2]} />
         </mesh>

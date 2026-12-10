@@ -58,6 +58,11 @@ tailwind.config = {
           <a href="/hdkp/3d-model/{{ m.slug }}?mode=plan" class="inline-flex items-center gap-2 bg-surface-container-low text-primary rounded-full px-4 py-2 text-[13px] font-semibold hover:bg-surface-container-high transition-colors">
             <span class="material-symbols-outlined text-[18px]">grid_view</span> Mặt bằng 2D
           </a>
+          {% if m.blender_video %}
+          <a href="/hdkp/3d-model/{{ m.slug }}?mode=blender" class="inline-flex items-center gap-2 bg-surface-container-low text-primary rounded-full px-4 py-2 text-[13px] font-semibold hover:bg-surface-container-high transition-colors">
+            <span class="material-symbols-outlined text-[18px]">photo_camera</span> Bản Blender
+          </a>
+          {% endif %}
         </div>
       </div>
     </div>

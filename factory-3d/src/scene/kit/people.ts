@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Builder, Shape, V3 } from "../builder";
+import { Builder, type Shape, type V3 } from "../builder";
 import type { MatKey } from "../materials";
 
 type Rnd = () => number;
@@ -16,7 +16,7 @@ class Frame {
   readonly R: THREE.Vector3;
   readonly yawQ: THREE.Quaternion;
   constructor(
-    private b: Builder,
+    public b: Builder,
     private x: number,
     private z: number,
     readonly yaw: number,
@@ -95,6 +95,12 @@ export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 
     fr.put("rbox", "basket", -0.02, 0.44, 0, [0.3, 0.04, 0.3]);
     fr.put("taper", "basket", -0.02, 0.21, 0, [0.3, 0.42, 0.3]);
   }
+  if (b.people) {
+    // export mode: record the worker, build the body into a throwaway builder so the random
+    // sequence (and therefore the rest of the layout) stays identical to the web version
+    b.people.push({ kind: "seated", x, z, yaw: fr.yaw, sc, lean, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
+    fr.b = new Builder();
+  }
   // pelvis + legs (tapered thigh/shin), shoes
   fr.put("sph", "pants", 0.02, 0.55, 0, [0.29 * sc, 0.19, 0.35 * sc], 0, lk.pants);
   for (const s of [-1, 1]) {
@@ -130,6 +136,10 @@ export function standing(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz 
   const sc = 0.95 + rnd() * 0.1;
   const step = (rnd() - 0.5) * 0.2;
   fr.shadow(0.04, 0, 0.7, 0.6);
+  if (b.people) {
+    b.people.push({ kind: "standing", x, z, yaw: fr.yaw, sc, lean: 0, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
+    fr.b = new Builder();
+  }
   for (const s of [-1, 1]) {
     const ff = s * step;
     fr.seg("pants", [0, 0.92 * sc, s * 0.09], [0.02 + ff * 0.5, 0.48 * sc, s * 0.1], 0.08, true, "taper", lk.pants);
