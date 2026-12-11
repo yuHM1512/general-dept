@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>{{ model.name }} · 3D Model V2</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        "primary":"#002c50","primary-container":"#005A9C","surface":"#F9F9FA",
+        "surface-container-lowest":"#FFFFFF","surface-container-low":"#f3f3f8","surface-container-high":"#EBEBEB",
+        "outline-variant":"#C1C7D2","on-surface":"#1A1C1D","on-surface-variant":"#42474f",
+        "secondary":"#1b6d24","tertiary":"#00312a","background":"#f9f9fe",
+      },
+      borderRadius:{DEFAULT:"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},
+      fontFamily:{"headline":["Manrope"],"body":["Inter"]},
+    },
+  },
+}
+</script>
+<style>
+  .material-symbols-outlined{font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24}
+  .tool-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.45rem .8rem;border-radius:.75rem;font-size:13px;font-weight:600;
+    background:rgba(255,255,255,.92);color:#002c50;box-shadow:0 2px 10px rgba(0,0,0,.12);transition:background .15s,color .15s}
+  .tool-btn:hover{background:#fff}
+  .tool-btn.on{background:#002c50;color:#fff}
+  .tool-btn .material-symbols-outlined{font-size:18px}
+  .tab{padding:.5rem 1rem;border-radius:.75rem;font-weight:600;font-size:14px;color:#42474f;display:inline-flex;align-items:center;gap:.4rem}
+  .tab.on{background:#002c50;color:#fff}
+  #stage:fullscreen{width:100vw;height:100vh;border-radius:0}
+  #stage .hud{z-index:10}
+  .glass{background:rgba(24,24,26,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:.75rem;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .hud-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.4rem .7rem;border-radius:.6rem;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.82);transition:background .15s,color .15s}
+  .hud-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+  .hud-btn.icon{padding:.4rem .45rem}
+  .hud-btn .material-symbols-outlined{font-size:19px}
+  .hud-btn.on{background:rgba(255,255,255,.92);color:#1a1c1d}
+  .tour-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.4)}
+  .hud-btn.on .tour-dot{background:#e0a526;box-shadow:0 0 0 3px rgba(224,165,38,.25)}
+  .live-dot{width:6px;height:6px;border-radius:50%;background:#e0a526;animation:pulse 1.6s ease-in-out infinite}
+  .free .live-dot{background:rgba(255,255,255,.5);animation:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .caption-title{font-family:"Playfair Display",Georgia,serif;font-size:clamp(28px,3.4vw,46px);line-height:1.08;text-shadow:0 2px 18px rgba(0,0,0,.45);transition:opacity .35s}
+  .view-item{display:flex;align-items:center;gap:.75rem;width:100%;padding:.45rem 1rem;font-size:13px;color:rgba(255,255,255,.8);text-align:left}
+  .view-item:hover{background:rgba(255,255,255,.08);color:#fff}
+  .view-item.on{color:#e0a526}
+  .view-item .n{font-size:10px;font-weight:700;color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body class="bg-background text-on-surface font-body min-h-screen flex flex-col">
+
+<header class="w-full sticky top-0 z-40 bg-background/95 backdrop-blur-md px-4 md:px-8 py-3 shadow-sm flex flex-wrap items-center gap-4">
+  <a href="/hdkp/3d-model" class="material-symbols-outlined text-primary p-2 hover:bg-surface-container-high rounded-full transition-colors">arrow_back</a>
+  <div class="mr-auto">
+    <p class="text-[12px] text-on-surface-variant uppercase tracking-widest">HĐKP đánh giá · 3D Model · V2 sa bàn</p>
+    <h1 class="text-[20px] font-headline font-bold text-primary tracking-tight leading-tight">{{ model.name }}</h1>
+  </div>
+  <nav class="flex gap-1 bg-surface-container-low rounded-full p-1">
+    <button class="tab" data-tab="3d"><span class="material-symbols-outlined text-[18px]">3d_rotation</span>3D tương tác</button>
+    <button class="tab" data-tab="plan"><span class="material-symbols-outlined text-[18px]">grid_view</span>Mặt bằng 2D</button>
+  </nav>
+  <a href="/hdkp/3d-model/{{ model.slug }}" class="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold text-primary bg-surface-container-low hover:bg-surface-container-high transition-colors">
+    <span class="material-symbols-outlined text-[18px]">swap_horiz</span>Bản V1 (3D + video)
+  </a>
+</header>
+
+<main class="flex-1 flex flex-col px-3 md:px-6 py-4 gap-3">
+  <!-- 3D interactive: "sa bàn" with cinematic HUD -->
+  <section id="pane-3d" class="hidden flex-1 flex flex-col gap-3">
+    <div id="stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-[#1b1a19] shadow-sm select-none" style="height:calc(100vh - 150px)">
+      <div id="viewer" class="absolute inset-0"></div>
+
+      <!-- loader -->
+      <div id="loader" class="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#1b1a19] text-white/80 transition-opacity duration-500">
+        <span class="material-symbols-outlined text-[44px] animate-spin" style="animation-duration:2s">progress_activity</span>
+        <p class="font-headline font-semibold">Đang dựng sa bàn 3D…</p>
+      </div>
+
+      <!-- brand -->
+      <div class="hud absolute top-4 left-5 flex items-center gap-3">
+        <span class="w-11 h-11 flex items-center justify-center bg-white/95 shadow-lg" style="border-radius:50%">
+          <img src="/static/Logo.png" alt="" class="w-8 h-8 object-contain"/>
+        </span>
+        <div class="leading-tight">
+          <p class="font-headline font-extrabold text-white text-[20px] tracking-tight">{{ model.name }}</p>
+          <p class="text-[10px] font-semibold tracking-[0.22em] text-white/60 uppercase">Sa bàn nhà xưởng · dòng chảy sản xuất</p>
+        </div>
+      </div>
+
+      <!-- clock -->
+      <div class="hud absolute top-4 right-5 flex items-center gap-2">
+        <div class="glass flex items-center gap-3 px-4 py-2">
+          <span class="material-symbols-outlined text-amber-300 text-[22px]">wb_sunny</span>
+          <div class="leading-none">
+            <p class="text-[9px] font-semibold tracking-[0.2em] text-white/55 uppercase">Giờ xưởng · <span id="hud-shift">Ca 1</span></p>
+            <p id="hud-clock" class="font-headline font-bold text-white text-[22px] mt-1" style="font-variant-numeric:tabular-nums">07:30</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- caption -->
+      <div class="hud absolute left-5 bottom-5 pointer-events-none max-w-[60%]">
+        <p class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.22em] text-white/70 uppercase">
+          <span class="inline-block w-8 h-px bg-white/50"></span>
+          <span id="hud-cam">Cam 01 / 06</span>
+          <span id="hud-live" class="inline-flex items-center gap-1.5"><span class="live-dot"></span><span id="hud-mode">Tự động</span></span>
+        </p>
+        <p id="hud-title" class="caption-title text-white mt-1">Toàn cảnh sa bàn</p>
+        <p id="hud-sub" class="text-[13px] text-white/75 mt-1">Xí nghiệp 2 · mặt cắt nhà xưởng</p>
+      </div>
+
+      <!-- controls -->
+      <div class="hud absolute right-5 bottom-5 flex flex-col items-end gap-2">
+        <div id="views-menu" class="glass hidden w-64 py-2">
+          <p class="px-4 pb-1 text-[10px] font-semibold tracking-[0.2em] text-white/45 uppercase">Camera</p>
+          <div id="views-list"></div>
+        </div>
+        <div class="glass flex items-center gap-1 p-1.5">
+          <button class="hud-btn" id="btn-views"><span class="material-symbols-outlined">grid_view</span>Góc nhìn<span class="material-symbols-outlined text-[16px]">expand_less</span></button>
+          <button class="hud-btn" data-toggle="tour" title="Tự chuyển camera sau vài giây không thao tác"><span class="tour-dot"></span>Tự tham quan</button>
+          <span class="w-px h-6 bg-white/15 mx-1"></span>
+          <button class="hud-btn icon" data-toggle="roof" title="Mái / mặt cắt"><span class="material-symbols-outlined">roofing</span></button>
+          <button class="hud-btn icon" data-toggle="labels" title="Nhãn khu vực"><span class="material-symbols-outlined">label</span></button>
+          <button class="hud-btn icon" data-toggle="hq" title="Chất lượng cao (tắt nếu máy chạy chậm)"><span class="material-symbols-outlined">high_quality</span></button>
+          <button class="hud-btn icon" id="btn-pause" title="Tạm dừng / chạy mô phỏng"><span class="material-symbols-outlined">pause</span></button>
+          <button class="hud-btn icon" data-goto="plan" title="Mặt bằng 2D"><span class="material-symbols-outlined">map</span></button>
+          <button class="hud-btn icon" id="btn-fullscreen" title="Toàn màn hình"><span class="material-symbols-outlined">fullscreen</span></button>
+        </div>
+      </div>
+
+      <p class="hud absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] text-white/40 pointer-events-none whitespace-nowrap">
+        Kéo chuột trái: xoay · Chuột phải: di chuyển · Cuộn: phóng to/thu nhỏ
+      </p>
+    </div>
+  </section>
+
+  <!-- 2D floor plan (generated from the same layout as the 3D model) -->
+  <section id="pane-plan" class="hidden flex-1 flex flex-col gap-3">
+    <div id="plan-stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-surface-container-lowest shadow-sm cursor-grab select-none" style="height:calc(100vh - 150px)">
+      <img id="plan-img" src="/static/3d/{{ model.v2_plan }}?v={{ plan_ver }}" alt="Mặt bằng {{ model.name }}"
+           class="absolute top-0 left-0 origin-top-left max-w-none" draggable="false"/>
+      <div class="absolute top-3 right-3 flex gap-2">
+        <button class="tool-btn" id="plan-zoom-in" title="Phóng to"><span class="material-symbols-outlined">zoom_in</span></button>
+        <button class="tool-btn" id="plan-zoom-out" title="Thu nhỏ"><span class="material-symbols-outlined">zoom_out</span></button>
+        <button class="tool-btn" id="plan-fit"><span class="material-symbols-outlined">fit_screen</span>Vừa khung</button>
+        <a class="tool-btn" href="/static/3d/{{ model.v2_plan }}?v={{ plan_ver }}" download="{{ model.slug }}-mat-bang.svg"><span class="material-symbols-outlined">download</span>Tải SVG</a>
+        <button class="tool-btn" data-goto="3d"><span class="material-symbols-outlined">3d_rotation</span>Xem 3D</button>
+      </div>
+      <p class="absolute bottom-3 left-3 text-[12px] bg-black/45 text-white rounded-full px-3 py-1.5">
+        Kéo để di chuyển · Cuộn để phóng to/thu nhỏ
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(() => {
+  const JS_URL = "/static/3d/{{ model.v2_viewer_js }}?v={{ js_ver }}";
+  const panes = {
+    "3d": document.getElementById("pane-3d"),
+    plan: document.getElementById("pane-plan"),
+  };
+  let viewer = null;
+  let loading = false;
+
+  function render(state) {
+    document.querySelectorAll("[data-toggle]").forEach((b) => b.classList.toggle("on", !!state[b.dataset.toggle]));
+    document.querySelectorAll(".view-item").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+    document.querySelector("#btn-pause .material-symbols-outlined").textContent = state.animate ? "pause" : "play_arrow";
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  function onShot(s) {
+    const n = viewer ? viewer.shots.length : 6;
+    document.getElementById("hud-cam").textContent = s.free ? "Cam —" : `Cam ${pad(s.index + 1)} / ${pad(n)}`;
+    document.getElementById("hud-mode").textContent = s.free ? "Tự do" : (state.tour !== false ? "Tự động" : "Live");
+    document.getElementById("hud-live").parentElement.classList.toggle("free", s.free);
+    const t = document.getElementById("hud-title");
+    t.style.opacity = 0;
+    setTimeout(() => { t.textContent = s.title; document.getElementById("hud-sub").textContent = s.sub; t.style.opacity = 1; }, 180);
+  }
+  // simulated shop-floor clock: 1 s real = 30 s in the hall, shift 07:30 → 16:30, then loops
+  function onTick(sec) {
+    const m = (7 * 60 + 30 + Math.floor(sec * 0.5)) % (24 * 60);
+    const span = 9 * 60;
+    const mm = 7 * 60 + 30 + ((m - 7 * 60 - 30 + span) % span);
+    document.getElementById("hud-clock").textContent = `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}`;
+    document.getElementById("hud-shift").textContent = mm < 11 * 60 + 30 ? "Ca sáng" : mm < 12 * 60 + 30 ? "Nghỉ trưa" : "Ca chiều";
+  }
+  function buildViewsMenu() {
+    const list = document.getElementById("views-list");
+    list.innerHTML = "";
+    viewer.shots.forEach((s) => {
+      const b = document.createElement("button");
+      b.className = "view-item";
+      b.dataset.view = s.id;
+      b.innerHTML = `<span class="n">${pad(s.index + 1)}</span><span>${s.title}</span>`;
+      b.addEventListener("click", () => { viewer.setView(s.id); document.getElementById("views-menu").classList.add("hidden"); });
+      list.appendChild(b);
+    });
+    render(state);
+  }
+
+  function loadViewer() {
+    if (viewer || loading) return;
+    loading = true;
+    const s = document.createElement("script");
+    s.src = JS_URL;
+    s.onload = () => {
+      viewer = window.XN2Viewer.mount(document.getElementById("viewer"), {
+        view: "building",
+        onChange: (st) => { state = st; render(st); },
+        onShot,
+        onTick,
+        onReady: () => {
+          const l = document.getElementById("loader");
+          l.style.opacity = "0";
+          setTimeout(() => l.remove(), 500);
+        },
+      });
+    };
+    s.addEventListener("load", () => viewer && buildViewsMenu());
+    s.onerror = () => {
+      document.querySelector("#loader p").textContent = "Không tải được mô hình 3D (thiếu file static/3d).";
+    };
+    document.body.appendChild(s);
+  }
+
+  let state = {};
+  function show(tab) {
+    Object.entries(panes).forEach(([k, el]) => el.classList.toggle("hidden", k !== tab));
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    if (tab === "3d") loadViewer();
+    else if (tab === "plan") requestAnimationFrame(planFit);
+    viewer?.set({ animate: tab === "3d" ? state.animate ?? true : false });
+    const url = new URL(location.href);
+    url.searchParams.set("mode", tab);
+    history.replaceState(null, "", url);
+  }
+
+  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+  document.querySelectorAll("[data-toggle]").forEach((b) =>
+    b.addEventListener("click", () => viewer?.set({ [b.dataset.toggle]: !state[b.dataset.toggle] })));
+  document.getElementById("btn-pause").addEventListener("click", () => viewer?.set({ animate: !state.animate }));
+  document.getElementById("btn-views").addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("views-menu").classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#views-menu")) document.getElementById("views-menu").classList.add("hidden");
+  });
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    const stage = document.getElementById("stage");
+    document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();
+  });
+
+  document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => show(b.dataset.goto, true)));
+
+  // --- 2D plan: wheel zoom around the cursor + drag to pan -----------------------
+  const stage = document.getElementById("plan-stage");
+  const img = document.getElementById("plan-img");
+  let zoom = 1, ox = 0, oy = 0, drag = null;
+  const apply = () => { img.style.transform = `translate(${ox}px, ${oy}px) scale(${zoom})`; };
+  function planFit() {
+    const w = img.naturalWidth || 1229, h = img.naturalHeight || 762;
+    const r = stage.getBoundingClientRect();
+    if (!r.width) return;
+    zoom = Math.min(r.width / w, r.height / h);
+    ox = (r.width - w * zoom) / 2;
+    oy = (r.height - h * zoom) / 2;
+    apply();
+  }
+  function zoomAt(f, cx, cy) {
+    const nz = Math.min(8, Math.max(0.2, zoom * f));
+    ox = cx - ((cx - ox) * nz) / zoom;
+    oy = cy - ((cy - oy) * nz) / zoom;
+    zoom = nz;
+    apply();
+  }
+  img.addEventListener("load", planFit);
+  window.addEventListener("resize", () => { if (!panes.plan.classList.contains("hidden")) planFit(); });
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, a")) return;
+    drag = { x: e.clientX - ox, y: e.clientY - oy };
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.replace("cursor-grab", "cursor-grabbing");
+  });
+  stage.addEventListener("pointermove", (e) => { if (drag) { ox = e.clientX - drag.x; oy = e.clientY - drag.y; apply(); } });
+  stage.addEventListener("pointerup", () => { drag = null; stage.classList.replace("cursor-grabbing", "cursor-grab"); });
+  const center = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+  document.getElementById("plan-zoom-in").addEventListener("click", () => zoomAt(1.3, ...center()));
+  document.getElementById("plan-zoom-out").addEventListener("click", () => zoomAt(1 / 1.3, ...center()));
+  document.getElementById("plan-fit").addEventListener("click", planFit);
+
+  const mode = new URLSearchParams(location.search).get("mode");
+  show(mode === "plan" ? "plan" : "3d");
+})();
+</script>
+</body>
+</html>

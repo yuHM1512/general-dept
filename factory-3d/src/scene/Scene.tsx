@@ -1,62 +1,106 @@
 import * as THREE from "three";
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { DepthHaze, GlossyFloor, PostFX, type FxQuality } from "./Effects";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { safeNormals, Batches, Builder, rng } from "./builder";
+import { FactoryEnvironment } from "./environment";
+import { variantOf } from "./bevel";
+import { Batches } from "./builder";
+import { buildStatic, garmentGeometry, hangerGeometry, hangerLoops, hasCloth, laneClothColor, laneSpeed } from "./world";
 import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTexture } from "./materials";
-import { AISLES, ANNEX, BUILDING, edges, FLAT_LINES, KIND_COLORS, LANES, PARAPET_H, ZONES, type Rect } from "./layout";
-import { buildExterior, buildRoof, buildShell } from "./kit/building";
-import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP, RAIL_Y } from "./kit/lines";
-import { serviceRooms, storageAreas } from "./kit/areas";
+import { AISLES, ANNEX, BUILDING, edges, FLOOR2_Y, KIND_COLORS, LANES, PARAPET_H, ZONES } from "./layout";
+import { RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { droneAt } from "./timeline";
+import { Fleet } from "./FleetView";
 
-const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
+export const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
 
-function buildStatic() {
-  const b = new Builder();
-  const rnd = rng(29);
-  buildExterior(b, rnd);
-  buildShell(b, rnd);
-  buildRoof(b, rnd);
-  for (const l of LANES) hangerLane(b, l, rnd);
-  const z = (id: string) => ZONES.find((q) => q.id === id)!.r;
-  for (const f of FLAT_LINES) flatLine(b, z(f.zone), f.axis, f.rows, rnd);
-  machineStore(b, z("luan1"), rnd);
-  machineStore(b, z("luan2"), rnd);
-  for (const zn of ZONES) if (zn.kind === "done") finishing(b, zn.r, rnd, zn.id === "dongthung" ? "pack" : "qc");
-  storageAreas(b, rnd);
-  serviceRooms(b, rnd);
-  // yellow floor marking around production zones
-  const outline = (r: Rect) => {
-    const { x0, x1, z0, z1 } = edges(r);
-    const w = 0.08;
-    b.box("yellow", r.x, 0.012, z0, r.w, 0.012, w);
-    b.box("yellow", r.x, 0.012, z1, r.w, 0.012, w);
-    b.box("yellow", x0, 0.012, r.z, w, 0.012, r.d);
-    b.box("yellow", x1, 0.012, r.z, w, 0.012, r.d);
-  };
-  for (const zn of ZONES) if (zn.kind !== "office") outline(zn.r);
-  for (const l of LANES) outline(l.r);
-  return b;
+/**
+ * Single-cascade take on three.js CSM: the sun's shadow frustum follows what the camera looks at
+ * and shrinks when the camera is close, so close-ups get ~1 cm shadow texels instead of 3 cm
+ * (whole-site frustum). Snapped to whole texels in light space to avoid shimmering while moving.
+ */
+const _dir = new THREE.Vector3();
+const _focus = new THREE.Vector3();
+const _ls = new THREE.Matrix4();
+const _lsInv = new THREE.Matrix4();
+function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number, maxHalf = 62, floorY = 0) {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    const l = light.current;
+    if (!l) return;
+    camera.getWorldDirection(_dir);
+    // focus on the floor the camera looks at (XN2 is on floor 2 in the diorama)
+    const fy = camera.position.y > floorY + 0.5 ? floorY : 0;
+    const h = Math.max(camera.position.y - fy, 0.5);
+    // look-at point on the floor (or a point ahead when looking level / up)
+    const t = _dir.y < -0.05 ? Math.min(h / -_dir.y, 120) : 30;
+    _focus.copy(camera.position).addScaledVector(_dir, t * 0.6);
+    _focus.y = fy;
+    const dist = camera.position.distanceTo(_focus);
+    const half = THREE.MathUtils.clamp(dist * 1.6 + 6, 14, maxHalf);
+    // snap the focus to the texel grid of the light's view
+    _ls.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    _lsInv.copy(_ls).invert();
+    const texel = (2 * half) / size;
+    _focus.applyMatrix4(_lsInv);
+    _focus.x = Math.round(_focus.x / texel) * texel;
+    _focus.y = Math.round(_focus.y / texel) * texel;
+    _focus.applyMatrix4(_ls);
+    l.target.position.copy(_focus);
+    l.target.updateMatrixWorld();
+    l.position.copy(_focus).addScaledVector(SUN_DIR, 160);
+    const c = l.shadow.camera;
+    const vh = half * (48 / 62);
+    if (c.right !== half || c.top !== vh) {
+      c.left = -half;
+      c.right = half;
+      c.top = vh;
+      c.bottom = -vh;
+      c.updateProjectionMatrix();
+    }
+  });
 }
 
-function Atmosphere({ shadowSize }: { shadowSize: number }) {
+/** Studio backdrop for the diorama: warm dark radial gradient (screen-space). */
+function backdropTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext("2d")!;
+  const gr = g.createRadialGradient(256, 210, 20, 256, 256, 400);
+  gr.addColorStop(0, "#4a4440");
+  gr.addColorStop(0.55, "#2a2725");
+  gr.addColorStop(1, "#121313");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function Atmosphere({ shadowSize, diorama }: { shadowSize: number; diorama: boolean }) {
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
     const pm = new THREE.PMREMGenerator(gl);
-    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    const hall = new FactoryEnvironment();
+    const env = pm.fromScene(hall, 0.03).texture;
+    hall.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.35;
+    scene.environmentIntensity = 0.4;
     scene.fog = new THREE.Fog("#cdd6de", 110, 480);
+    const bg = diorama ? backdropTexture() : null;
+    if (bg) scene.background = bg;
     return () => {
       env.dispose();
       pm.dispose();
+      if (bg) {
+        scene.background = null;
+        bg.dispose();
+      }
     };
-  }, [gl, scene]);
+  }, [gl, scene, diorama]);
   const sky = useMemo(() => {
     const s = new Sky();
     s.scale.setScalar(1500);
@@ -69,11 +113,14 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
     return s;
   }, []);
   const sun = SUN_DIR.clone().multiplyScalar(160);
+  const light = useRef<THREE.DirectionalLight>(null);
+  useShadowFit(light, shadowSize, diorama ? 96 : 62, diorama ? FLOOR2_Y : 0);
   return (
     <>
-      <primitive object={sky} />
+      {!diorama && <primitive object={sky} />}
       <hemisphereLight args={["#eef2f6", "#8c7b62", 1.15]} />
       <directionalLight
+        ref={light}
         castShadow
         position={sun}
         intensity={3.1}
@@ -131,7 +178,7 @@ function Floors() {
 
 /** Sign on the south wall — fades together with the perimeter walls (see applyRoofOpacity). */
 const signMat = new THREE.MeshStandardMaterial({ emissive: "#ffffff", emissiveIntensity: 0.25, roughness: 0.5, transparent: true });
-function FacadeSign() {
+function FacadeSign({ diorama = false }: { diorama?: boolean }) {
   useMemo(() => {
     const tex = signTexture("XÍ NGHIỆP 2", "Chuyền treo · May bệt");
     signMat.map = tex;
@@ -140,89 +187,26 @@ function FacadeSign() {
   }, []);
   const z = edges(BUILDING).z1 + 0.2;
   return (
-    <mesh position={[4, PARAPET_H - 1.0, z]} material={signMat}>
+    <mesh position={[4, diorama ? 4.12 : PARAPET_H - 1.0, z]} material={signMat} scale={diorama ? 0.7 : 1}>
       <planeGeometry args={[14.5, 2.0]} />
     </mesh>
   );
 }
 
-function hangerGeometry() {
-  const bar = new THREE.BoxGeometry(0.36, 0.03, 0.025);
-  const hook = new THREE.TorusGeometry(0.035, 0.006, 6, 14, Math.PI * 1.3);
-  hook.rotateZ(-0.2);
-  hook.translate(0, 0.075, 0);
-  const stem = new THREE.CylinderGeometry(0.005, 0.005, 0.05, 6);
-  stem.translate(0, 0.03, 0);
-  const jawL = new THREE.BoxGeometry(0.05, 0.07, 0.035);
-  jawL.translate(-0.15, -0.045, 0);
-  const jawR = jawL.clone();
-  jawR.translate(0.3, 0, 0);
-  return safeNormals(mergeGeometries([bar, hook, stem, jawL, jawR])!);
-}
-
-function garmentGeometry() {
-  // Jacket hanging from the clamp: shoulders, set-in sleeves, flared hem; soft (bevelled) cloth.
-  const sh = new THREE.Shape();
-  sh.moveTo(-0.07, 0);
-  sh.quadraticCurveTo(0, -0.03, 0.07, 0); // neckline
-  sh.lineTo(0.19, -0.04); // shoulder
-  sh.lineTo(0.27, -0.36); // sleeve outer
-  sh.lineTo(0.2, -0.38); // cuff
-  sh.lineTo(0.165, -0.16); // underarm
-  sh.quadraticCurveTo(0.17, -0.42, 0.2, -0.66); // side seam, slight flare
-  sh.quadraticCurveTo(0, -0.69, -0.2, -0.66); // hem
-  sh.quadraticCurveTo(-0.17, -0.42, -0.165, -0.16);
-  sh.lineTo(-0.2, -0.38);
-  sh.lineTo(-0.27, -0.36);
-  sh.lineTo(-0.19, -0.04);
-  sh.lineTo(-0.07, 0);
-  const g = new THREE.ExtrudeGeometry(sh, {
-    depth: 0.02,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.012,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  g.translate(0, -0.07, -0.01);
-  // gentle body volume: bulge the middle of the panel
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const k = Math.max(0, 1 - Math.abs(x) / 0.2) * Math.min(1, Math.max(0, (-y - 0.1) / 0.3));
-    pos.setZ(i, z * (1 + k * 1.6));
-  }
-  return safeNormals(g);
-}
-
 /** Pink clamp hangers carrying cut garment pieces around each rail loop. */
 export function Hangers({ t }: { t: number }) {
-  const SPACING = 0.32;
-  const loops = useMemo(
-    () =>
-      LANES.map((l) => {
-        const r = laneRail(l);
-        const straight = r.ze - r.zs;
-        const per = 2 * straight + 2 * (RAIL_GAP * 2);
-        return { ...r, straight, per, n: Math.floor(per / SPACING) };
-      }),
-    [],
-  );
+  const loops = useMemo(hangerLoops, []);
   const total = loops.reduce((a, l) => a + l.n, 0);
   const hookRef = useRef<THREE.InstancedMesh>(null);
   const clothRef = useRef<THREE.InstancedMesh>(null);
   const geo = useMemo(() => ({ hook: hangerGeometry(), cloth: garmentGeometry() }), []);
-  const clothColors = ["#262a33", "#1f2d47", "#34363b", "#6f5f45", "#3e4a3a", "#7a2f35"];
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     const col = new THREE.Color();
     let k = 0;
     for (const [li, l] of loops.entries()) {
-      const speed = 0.38 + li * 0.03;
-      // each lane runs one style/colour, like a real line
-      const laneColor = clothColors[li % clothColors.length];
+      const speed = laneSpeed(li);
+      const laneColor = laneClothColor(li);
       for (let i = 0; i < l.n; i++) {
         let s = ((((i / l.n) * l.per + t * speed) % l.per) + l.per) % l.per;
         let x: number;
@@ -251,7 +235,7 @@ export function Hangers({ t }: { t: number }) {
         o.scale.setScalar(1);
         o.updateMatrix();
         hookRef.current!.setMatrixAt(k, o.matrix);
-        const has = (i * 7 + li) % 4 !== 0; // ~25% empty hangers returning
+        const has = hasCloth(i, li);
         if (!has) o.scale.setScalar(0.0001);
         o.updateMatrix();
         clothRef.current!.setMatrixAt(k, o.matrix);
@@ -324,8 +308,8 @@ function labelTexture(title: string, sub: string | undefined, color: string) {
 /** Render layer for screen-space-clean overlays (drawn after post-processing). */
 export const OVERLAY_LAYER = 1;
 
-/** Zone labels (sprites) + translucent floor tint by zone kind. */
-function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
+/** Zone labels (sprites) + translucent floor tint by zone kind (tints off: labels only, e.g. over Blender frames). */
+export function Overlays({ opacity, onTop, tints: withTints = true }: { opacity: number; onTop: boolean; tints?: boolean }) {
   const items = useMemo(() => {
     const zoneItems = ZONES.filter((z) => z.id !== "luan2").map((z) => ({
       r: z.r,
@@ -366,7 +350,7 @@ function Overlays({ opacity, onTop }: { opacity: number; onTop: boolean }) {
   if (opacity <= 0.001) return null;
   return (
     <>
-      {tints.map((t, i) => (
+      {withTints && tints.map((t, i) => (
         <mesh key={`t${i}`} rotation-x={-Math.PI / 2} position={[t.r.x, 0.03, t.r.z]} material={tintMats[i]} renderOrder={2}>
           <planeGeometry args={[t.r.w - 0.2, t.r.d - 0.2]} />
         </mesh>
@@ -399,7 +383,9 @@ export function CameraRig({ t }: { t: number }) {
 /** Roof + ceiling + perimeter walls transparency: 1 = shown, 0 = hidden (mutates shared materials). */
 export function applyRoofOpacity(opacity: number) {
   const m = mats();
-  for (const mat of [...FADE_KEYS.map((k) => m[k]), ...WALL_FADE_KEYS.map((k) => m[k]), signMat]) {
+  const base = [...FADE_KEYS.map((k) => m[k]), ...WALL_FADE_KEYS.map((k) => m[k]), signMat];
+  const all = [...base, ...base.map(variantOf).filter((v): v is THREE.Material => !!v)];
+  for (const mat of all) {
     mat.opacity = opacity;
     mat.depthWrite = opacity > 0.98;
     mat.visible = opacity > 0.01;
@@ -414,27 +400,39 @@ type WorldProps = {
   /** Animation time (s) for the hangers; omit to render hangers yourself. */
   t?: number;
   shadowSize?: number;
+  /** GTAO buffer scale (1 = full res, 0.5 = half res for the web viewer, 0 = off). */
+  ao?: number;
   /** Realism pass (AO, bloom, glossy floor, haze). */
   fx?: FxQuality | "off";
+  /** Diorama presentation: cut-out island on a dark studio backdrop + simulated logistics. */
+  diorama?: boolean;
+  /** Miniature tilt-shift when the camera is high (diorama overview). */
+  tiltShift?: boolean;
 };
 
 /** The whole XN2 factory, independent of Remotion (used by the video and the web viewer). */
-export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high" }: WorldProps) {
-  const b = useMemo(buildStatic, []);
+export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high", ao = 1, diorama = false, tiltShift = false }: WorldProps) {
+  const b = useMemo(() => buildStatic({ diorama }), [diorama]);
   useLayoutEffect(() => applyRoofOpacity(roof), [roof]);
   return (
     <>
-      <Atmosphere shadowSize={shadowSize} />
-      <Floors />
-      <Batches builder={b} />
-      <FacadeSign />
-      {t !== undefined && <Hangers t={t} />}
-      <Overlays opacity={overlay} onTop={fx !== "off"} />
+      <Atmosphere shadowSize={shadowSize} diorama={diorama} />
+      {b.site && <Batches builder={b.site} />}
+      {/* the hall (XN2 = floor 2 of the building in the diorama) */}
+      <group position-y={diorama ? FLOOR2_Y : 0}>
+        <Floors />
+        <Batches builder={b} />
+        <FacadeSign diorama={diorama} />
+        {t !== undefined && <Hangers t={t} />}
+        {t !== undefined && diorama && <Fleet t={t} ground={false} />}
+        <Overlays opacity={overlay} onTop={fx !== "off"} />
+        {fx !== "off" && <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />}
+      </group>
+      {t !== undefined && diorama && <Fleet t={t} ground />}
       {fx !== "off" && (
         <>
-          <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />
-          <DepthHaze />
-          {/*POST*/}<PostFX quality={fx} />
+          <DepthHaze diorama={diorama} floorY={diorama ? FLOOR2_Y : 0} />
+          {/*POST*/}<PostFX quality={fx} ao={ao} tiltShift={tiltShift} />
         </>
       )}
     </>

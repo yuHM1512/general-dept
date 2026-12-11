@@ -1,10 +1,16 @@
 import * as THREE from "three";
 import { useLayoutEffect, useRef } from "react";
-import { mats, NO_SHADOW, type MatKey } from "./materials";
+import { FADE_KEYS, mats, NO_SHADOW, type MatKey } from "./materials";
+import { bevelBoxGeometry, bevelDepthMaterial, bevelVariant } from "./bevel";
+import { sewMachineGeometry } from "./assets/sewMachine";
+import { HUMANS } from "./assets/people";
 
 export type V3 = [number, number, number];
-export type Shape = "box" | "cyl" | "sph" | "cone" | "taper" | "torso" | "sewHead" | "rbox" | "decal";
-type Item = { p: V3; s: V3; r?: V3; c?: string };
+export type Shape =
+  | "box" | "bbox" | "cyl" | "sph" | "cone" | "taper" | "torso" | "rbox" | "decal"
+  | "sewBody" | "sewDark" | "sewSteel" | "hangerHook" | "garment"
+  | `hum:${string}`; // realistic worker part: hum:<variant>:<part>
+type Item = { p: V3; s: V3; r?: V3; c?: string; tag?: string };
 type Group = { key: string; shape: Shape; mat: MatKey; items: Item[] };
 
 /** Replace zero/NaN normals from degenerate triangles (they poison SSAO with NaNs). */
@@ -32,40 +38,6 @@ function torsoGeometry() {
   return safeNormals(g);
 }
 
-/**
- * Industrial lockstitch machine head (JUKI/JACK/Brother style): bed, pillar, arm and
- * needle head as one curved silhouette, extruded 1 m along x (scale x = machine depth).
- * Units are metres in y/z; z<0 = needle head (operator's left).
- */
-function sewHeadGeometry() {
-  const sh = new THREE.Shape();
-  sh.moveTo(-0.24, 0);
-  sh.lineTo(0.24, 0);
-  sh.lineTo(0.24, 0.05);
-  sh.lineTo(0.215, 0.058);
-  sh.quadraticCurveTo(0.235, 0.18, 0.228, 0.29); // pillar back, slight belly
-  sh.quadraticCurveTo(0.225, 0.345, 0.17, 0.348); // rounded arm shoulder
-  sh.lineTo(-0.19, 0.345);
-  sh.quadraticCurveTo(-0.236, 0.343, -0.236, 0.3); // head top corner
-  sh.lineTo(-0.232, 0.105);
-  sh.quadraticCurveTo(-0.23, 0.095, -0.215, 0.095);
-  sh.lineTo(-0.125, 0.095);
-  sh.quadraticCurveTo(-0.115, 0.1, -0.115, 0.115);
-  sh.lineTo(-0.115, 0.215);
-  sh.quadraticCurveTo(-0.11, 0.228, -0.09, 0.228); // throat corner
-  sh.lineTo(0.08, 0.228);
-  sh.quadraticCurveTo(0.125, 0.225, 0.128, 0.18); // pillar front curve
-  sh.lineTo(0.135, 0.06);
-  sh.lineTo(0.14, 0.05);
-  sh.lineTo(-0.24, 0.05);
-  sh.lineTo(-0.24, 0);
-  const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 6 });
-  g.translate(0, 0, -0.5);
-  // (sx, y, ez) → (−ez, y, sx): extrusion becomes local x (machine depth), outline lies in y/z
-  g.applyMatrix4(new THREE.Matrix4().set(0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
-  return safeNormals(g);
-}
-
 /** Box with softened edges (cabinets, bins, stool seats). */
 function roundedBox() {
   const bev = 0.06;
@@ -88,36 +60,76 @@ function roundedBox() {
   return safeNormals(g);
 }
 
-const GEOM: Record<Shape, THREE.BufferGeometry> = {
+const SEW = sewMachineGeometry();
+
+export const GEOM: Record<string, THREE.BufferGeometry> = {
   box: new THREE.BoxGeometry(1, 1, 1),
+  bbox: bevelBoxGeometry(),
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
   sph: new THREE.SphereGeometry(0.5, 16, 12),
   cone: new THREE.ConeGeometry(0.5, 1, 9),
   taper: new THREE.CylinderGeometry(0.4, 0.5, 1, 12),
   torso: torsoGeometry(),
-  sewHead: sewHeadGeometry(),
   rbox: roundedBox(),
   decal: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  sewBody: SEW.body,
+  sewDark: SEW.dark,
+  sewSteel: SEW.steel,
 };
+for (const h of HUMANS) for (const [part, g] of Object.entries(h.parts)) GEOM[`hum:${h.name}:${part}`] = g!;
+
+/** Boxes that stay sharp: overhead / emissive / flat markings / UV-mapped screens, and slivers. */
+const NO_BEVEL = new Set<MatKey>([...FADE_KEYS, "contact", "yellow", "paint", "tvScreen", "led", "grass", "asphalt", "concrete", "soil"]);
+const MIN_BEVEL_SIZE = 0.02;
+
+/** Materials that get a subtle per-instance shade variation (no two tables/cartons alike). */
+const JITTER = new Set<MatKey>(["tableTop", "cabinet", "stool", "machine", "cardboard", "board", "shelf", "basket", "pallet", "desk", "wood", "steel", "alu"]);
 
 /**
  * Collects static primitives grouped by (shape, material); each group is drawn as a
  * single InstancedMesh. All coordinates are world-space metres.
  */
+/** A worker placement (Blender export replaces the primitive body with a real human model). */
+export type Person = {
+  kind: "seated" | "standing";
+  x: number;
+  z: number;
+  /** Facing angle around +Y (three.js), radians; forward = (cos, 0, −sin). */
+  yaw: number;
+  /** Body scale factor, forward lean (seated). */
+  sc: number;
+  lean: number;
+  skin: string;
+  shirt: string;
+  pants: string;
+  cap: string;
+};
+
 export class Builder {
   groups = new Map<string, Group>();
+  /** When set, worker bodies are recorded here instead of being built from primitives. */
+  people: Person[] | null = null;
+  /** Workers as realistic human meshes (MakeHuman) instead of primitive bodies. */
+  realPeople = false;
+  /** Build seated workplaces without the worker (an animated operator takes the seat). */
+  skipBody = false;
+  /** Simulation renders animated operators at the call stations (diorama viewer). */
+  animated = false;
+  /** Diorama: exterior site primitives (world y = 0) kept apart from the hall (raised to floor 2). */
+  site: Builder | null = null;
 
-  private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string) {
+  private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string, tag?: string) {
+    if (shape === "box" && !NO_BEVEL.has(mat) && Math.min(Math.abs(s[0]), Math.abs(s[1]), Math.abs(s[2])) >= MIN_BEVEL_SIZE) shape = "bbox";
     const key = `${shape}:${mat}`;
     let g = this.groups.get(key);
     if (!g) this.groups.set(key, (g = { key, shape, mat, items: [] }));
-    g.items.push({ p, s, r, c });
+    g.items.push({ p, s, r, c, tag });
   }
 
   /** Any primitive with an arbitrary orientation (used by articulated props). */
-  addQ(shape: Shape, mat: MatKey, p: V3, s: V3, q: THREE.Quaternion, c?: string) {
+  addQ(shape: Shape, mat: MatKey, p: V3, s: V3, q: THREE.Quaternion, c?: string, tag?: string) {
     const e = new THREE.Euler().setFromQuaternion(q);
-    this.add(shape, mat, p, s, [e.x, e.y, e.z], c);
+    this.add(shape, mat, p, s, [e.x, e.y, e.z], c, tag);
   }
 
   /** Soft contact shadow on the floor (w × d metres, axis-aligned unless ry). */
@@ -145,8 +157,8 @@ export class Builder {
   cylZ(mat: MatKey, x: number, y: number, z: number, r: number, len: number, c?: string) {
     this.add("cyl", mat, [x, y, z], [r * 2, len, r * 2], [Math.PI / 2, 0, 0], c);
   }
-  sph(mat: MatKey, x: number, y: number, z: number, r: number, c?: string, sy = 1) {
-    this.add("sph", mat, [x, y, z], [r * 2, r * 2 * sy, r * 2], undefined, c);
+  sph(mat: MatKey, x: number, y: number, z: number, r: number, c?: string, sy = 1, tag?: string) {
+    this.add("sph", mat, [x, y, z], [r * 2, r * 2 * sy, r * 2], undefined, c, tag);
   }
   cone(mat: MatKey, x: number, y0: number, z: number, r: number, h: number, c?: string) {
     this.add("cone", mat, [x, y0 + h / 2, z], [r * 2, h, r * 2], undefined, c);
@@ -159,14 +171,20 @@ function Batch({ group }: { group: Group }) {
     const mesh = ref.current!;
     const o = new THREE.Object3D();
     const col = new THREE.Color();
-    const hasColor = group.items.some((i) => i.c);
+    const jitter = JITTER.has(group.mat);
+    const hasColor = jitter || group.items.some((i) => i.c);
+    const rnd = rng(group.key.length * 977 + group.items.length);
     group.items.forEach((it, i) => {
       o.position.set(...it.p);
       o.rotation.set(...(it.r ?? [0, 0, 0]));
       o.scale.set(...it.s);
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
-      if (hasColor) mesh.setColorAt(i, col.set(it.c ?? "#ffffff"));
+      if (hasColor) {
+        col.set(it.c ?? "#ffffff");
+        if (jitter) col.multiplyScalar(0.9 + rnd() * 0.1); // wear, dust, different batches
+        mesh.setColorAt(i, col);
+      }
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -174,12 +192,15 @@ function Batch({ group }: { group: Group }) {
     mesh.computeBoundingBox();
   }, [group]);
   const shadow = !NO_SHADOW.has(group.mat);
+  const bevel = group.shape === "bbox";
+  const mat = bevel ? bevelVariant(mats()[group.mat]) : mats()[group.mat];
   return (
     <instancedMesh
       ref={ref}
-      args={[GEOM[group.shape], mats()[group.mat], group.items.length]}
+      args={[GEOM[group.shape], mat, group.items.length]}
       castShadow={shadow}
       receiveShadow
+      customDepthMaterial={bevel ? bevelDepthMaterial() : undefined}
     />
   );
 }

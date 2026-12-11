@@ -147,3 +147,26 @@ export function laneStations(l: Lane) {
   for (let z = zs + 0.6; z < ze - 0.3; z += STATION_STEP) out.push(z);
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Sa bàn (diorama): chỉ toà nhà 3 tầng (Tầng 1 kho thành phẩm + phụ liệu, Tầng 2–3 các xí nghiệp may —
+// sơ đồ mặt bằng công ty 10/2026) và đường nội bộ quanh toà; phía trước (nam) là đường đi bộ + chỗ đỗ container.
+/** Island bounds (m). */
+export const SITE = { x0: -58, x1: 64, z0: -36, z1: 46 };
+/** Top of the ground (m). */
+export const GROUND_Y = -0.07;
+/** Vỉa hè quanh toà nhà (m, tính từ mép tường). */
+export const WALK_W = 2.2;
+/** Đường nội bộ phía trước: vỉa hè đi bộ rộng (z0..z1) rồi lòng đường (container đỗ sát vỉa hè). */
+export const FRONT = { walk0: 26.1, walk1: 30.5, road1: 41 };
+
+// Toà nhà 3 tầng: XN2 là tầng 2. Toạ độ của nhà xưởng (hall) tính từ sàn tầng 2;
+// trong sa bàn cả khối hall được nâng lên FLOOR2_Y.
+export const FLOOR2_Y = 5.2;
+/** Floor 3 (shell only): from the XN2 roof slab top to its roof. */
+export const FLOOR3 = { y0: 4.95, y1: 9.4 };
+/** Cửa chính (Cửa số 3): BTP vào xưởng qua sảnh thang hàng ở mặt nam. */
+export const MAIN_DOOR_X = (X(654) + X(704)) / 2;
+/** Sảnh thang hàng gắn ngoài cửa chính (nam) và Cửa số 2 (bắc, chuyển thành phẩm xuống kho). */
+export const LIFT_MAIN = { x: MAIN_DOOR_X, z0: Z(846), z1: Z(846) + 5.6, w: 6.6 };
+export const LIFT_GOODS = { x: (X(1518) + X(1568)) / 2, z0: Z(162) - 5.6, z1: Z(162), w: 6.6 };

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Builder, Shape, V3 } from "../builder";
+import { Builder, type Shape, type V3 } from "../builder";
+import { HUMANS, type HumanPart, type HumanVariant } from "../assets/people";
 import type { MatKey } from "../materials";
 
 type Rnd = () => number;
@@ -15,8 +16,10 @@ class Frame {
   readonly F: THREE.Vector3;
   readonly R: THREE.Vector3;
   readonly yawQ: THREE.Quaternion;
+  /** Floor height of the frame (drivers sit on vehicles). */
+  y0 = 0;
   constructor(
-    private b: Builder,
+    public b: Builder,
     private x: number,
     private z: number,
     readonly yaw: number,
@@ -29,12 +32,12 @@ class Frame {
     return new Frame(b, x, z, Math.atan2(-fz, fx));
   }
   p(f: number, y: number, s: number): V3 {
-    return [this.x + this.F.x * f + this.R.x * s, y, this.z + this.F.z * f + this.R.z * s];
+    return [this.x + this.F.x * f + this.R.x * s, this.y0 + y, this.z + this.F.z * f + this.R.z * s];
   }
   /** Primitive in local coords; size = [depth(f), height, width(s)]; pitch leans top forward. */
-  put(shape: Shape, mat: MatKey, f: number, y: number, s: number, size: V3, pitch = 0, c?: string) {
+  put(shape: Shape, mat: MatKey, f: number, y: number, s: number, size: V3, pitch = 0, c?: string, tag?: string) {
     const q = this.yawQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -pitch));
-    this.b.addQ(shape, mat, this.p(f, y, s), size, q, c);
+    this.b.addQ(shape, mat, this.p(f, y, s), size, q, c, tag);
   }
   /** Contact shadow in local coords (depth along f, width along s). */
   shadow(f: number, s: number, df: number, ds: number) {
@@ -79,6 +82,54 @@ function head(fr: Frame, f: number, y: number, lk: Look, pitch: number, turn = 0
 }
 
 /** Seated sewing operator facing (fx, fz), working at a 0.74 m table. */
+const PART_MAT: Record<HumanPart, MatKey> = { skin: "skin", hair: "hair", shirt: "shirt", pants: "pants", shoes: "pants", eyes: "hair" };
+const SEATED = HUMANS.filter((h) => h.kind === "seated");
+const STANDING = HUMANS.filter((h) => h.kind === "standing");
+
+/**
+ * Realistic worker (MakeHuman mesh) at the frame origin, tinted with the worker's look, plus the
+ * bouffant cap and cloth mask garment workers wear (photos).
+ */
+function human(fr: Frame, kind: "seated" | "standing", sc: number, lk: Look, x: number, z: number) {
+  const pool = kind === "seated" ? SEATED : STANDING;
+  if (!pool.length) return false;
+  humanParts(fr, pool[Math.floor(hash2(x * 1.7, z * 2.3) * 977) % pool.length], sc, lk);
+  return true;
+}
+
+function humanParts(fr: Frame, h: HumanVariant, sc: number, lk: Look, tag?: string) {
+  for (const part of Object.keys(h.parts) as HumanPart[]) {
+    const c = part === "skin" ? lk.skin : part === "shirt" ? lk.shirt : part === "pants" ? lk.pants : part === "shoes" ? "#2a2d33" : undefined;
+    fr.put(`hum:${h.name}:${part}`, PART_MAT[part], 0, 0, 0, [sc, sc, sc], 0, c, tag);
+  }
+  // skull axis in the local f/y plane -> cap + mask follow the head tilt
+  const [hf, hy] = [h.head[0] * sc, h.head[1] * sc];
+  const [uf, uy] = [h.up[0], h.up[1]];
+  const skull = Math.hypot(h.crown[0] - h.head[0], h.crown[1] - h.head[1]) * sc; // skull base → crown
+  const pitch = Math.atan2(uf, uy);
+  const at = (alongUp: number, fwd: number): [number, number] => [hf + uf * alongUp + uy * fwd, hy + uy * alongUp - uf * fwd];
+  // bouffant cap: crown sits just inside the cap's top, brim around the hairline
+  const capH = 0.175 * sc; // gathered cap covers the hair down to the ears
+  const [cf, cy] = at(skull + 0.018 - capH / 2, -0.028);
+  fr.put("sph", lk.cap, cf, cy, 0, [0.235 * sc, capH, 0.215 * sc], pitch, undefined, tag);
+  const [mf, my] = at(skull * 0.28, 0.085 * sc);
+  fr.put("sph", "mask", mf, my, 0, [0.07 * sc, 0.1 * sc, 0.135 * sc], pitch, undefined, tag);
+}
+
+/**
+ * One key pose of an animated worker (simulation flip-book): MakeHuman variant `name` at (x, y, z)
+ * facing `yaw`, parts tagged with `tag` so only the current pose is shown.
+ */
+export function posedHuman(b: Builder, name: string, x: number, y: number, z: number, yaw: number, lk: Look, tag?: string, sc = 1) {
+  const h = HUMANS.find((v) => v.name === name);
+  if (!h) return false;
+  const fr = new Frame(b, x, z, yaw);
+  fr.y0 = y;
+  humanParts(fr, h, sc, lk, tag);
+  return true;
+}
+export { look as workerLook, type Look };
+
 export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 0) {
   const fr = Frame.facing(b, x, z, fx, fz);
   const lk = look(rnd);
@@ -94,6 +145,16 @@ export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 
   } else {
     fr.put("rbox", "basket", -0.02, 0.44, 0, [0.3, 0.04, 0.3]);
     fr.put("taper", "basket", -0.02, 0.21, 0, [0.3, 0.42, 0.3]);
+  }
+  if (b.people) {
+    // export mode: record the worker, build the body into a throwaway builder so the random
+    // sequence (and therefore the rest of the layout) stays identical to the web version
+    b.people.push({ kind: "seated", x, z, yaw: fr.yaw, sc, lean, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
+    fr.b = new Builder();
+  } else if (b.skipBody) {
+    fr.b = new Builder(); // animated operator (simulation) sits on this stool
+  } else if (b.realPeople && human(fr, "seated", sc, lk, x, z)) {
+    fr.b = new Builder(); // primitive body below only keeps the random sequence identical
   }
   // pelvis + legs (tapered thigh/shin), shoes
   fr.put("sph", "pants", 0.02, 0.55, 0, [0.29 * sc, 0.19, 0.35 * sc], 0, lk.pants);
@@ -130,6 +191,12 @@ export function standing(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz 
   const sc = 0.95 + rnd() * 0.1;
   const step = (rnd() - 0.5) * 0.2;
   fr.shadow(0.04, 0, 0.7, 0.6);
+  if (b.people) {
+    b.people.push({ kind: "standing", x, z, yaw: fr.yaw, sc, lean: 0, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
+    fr.b = new Builder();
+  } else if (b.realPeople && human(fr, "standing", sc, lk, x, z)) {
+    fr.b = new Builder();
+  }
   for (const s of [-1, 1]) {
     const ff = s * step;
     fr.seg("pants", [0, 0.92 * sc, s * 0.09], [0.02 + ff * 0.5, 0.48 * sc, s * 0.1], 0.08, true, "taper", lk.pants);
@@ -149,6 +216,13 @@ export function standing(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz 
 }
 
 const SPOOLS = ["#f4f4f4", "#1f2a44", "#c23b3b", "#2b2b2b", "#d8c39a"];
+const CUT = ["#2b2c31", "#1f2d47", "#34363b", "#6f5f45", "#3e4a3a", "#b9b2a5"];
+
+/** Deterministic 0..1 hash of a floor position (stable per station, independent of the build order). */
+function hash2(x: number, z: number) {
+  const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
 
 /**
  * Industrial lockstitch station: table, machine head (needle on the operator's left,
@@ -156,8 +230,9 @@ const SPOOLS = ["#f4f4f4", "#1f2a44", "#c23b3b", "#2b2b2b", "#d8c39a"];
  * The operator faces (fx, fz); `along` is the table's long side.
  */
 export function sewTable(b: Builder, x: number, z: number, along: Axis, len = 1.15, fx?: number, fz?: number) {
-  // default: operator in front of the long side
-  const fr = Frame.facing(b, x, z, fx ?? (along === "z" ? 1 : 0), fz ?? (along === "x" ? 1 : 0));
+  // default: operator in front of the long side; ±1.5° yaw so rows are not CG-perfect
+  const base = Frame.facing(b, x, z, fx ?? (along === "z" ? 1 : 0), fz ?? (along === "x" ? 1 : 0));
+  const fr = new Frame(b, x, z, base.yaw + (hash2(z, x) - 0.5) * 0.05);
   const top = 0.74;
   const d = 0.6;
   fr.put("box", "tableTop", 0, top - 0.02, 0, [d, 0.04, len]);
@@ -171,29 +246,22 @@ export function sewTable(b: Builder, x: number, z: number, along: Axis, len = 1.
   fr.put("box", "machineDark", 0.05, top - 0.17, 0.18, [0.18, 0.13, 0.16]);
   fr.put("box", "machineDark", -0.05, top - 0.12, -0.22, [0.14, 0.08, 0.2]);
   fr.put("box", "machineDark", -0.12, 0.05, 0.05, [0.26, 0.04, 0.16], -0.25);
-  // machine head: one cast body (bed + pillar + arm + needle head), JUKI/JACK style
+  // machine: Sculta-modelled casting (bevelled bed, arm, head, belt cover), dark parts
+  // (hand wheel with spokes, face plate, servo panel, tension knobs) and steel parts
+  // (needle/presser bar, foot, needle plate, bobbin winder, thread stand) — see scripts/sculta/
   const mf = -0.02;
-  fr.put("sewHead", "machine", mf, top, 0, [0.17, 1, 1]);
-  fr.put("rbox", "machine", mf, top + 0.012, 0, [0.19, 0.025, 0.5]); // bed plate
-  fr.put("box", "steel", mf + 0.02, top + 0.052, -0.17, [0.1, 0.004, 0.08]); // needle plate
-  fr.put("box", "machineDark", mf + 0.087, top + 0.2, -0.175, [0.006, 0.17, 0.1]); // face plate trim
-  fr.put("cyl", "steel", mf + 0.035, top + 0.075, -0.19, [0.01, 0.05, 0.01]); // needle bar
-  fr.put("box", "steel", mf + 0.045, top + 0.056, -0.19, [0.055, 0.01, 0.03]); // presser foot
-  fr.put("cyl", "machineDark", mf - 0.02, top + 0.37, -0.2, [0.02, 0.05, 0.02]); // thread take-up guide
-  // hand wheel (axis along s)
-  const hw = new THREE.Quaternion()
-    .copy(fr.yawQ)
-    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
-  b.addQ("cyl", "machineDark", fr.p(mf + 0.01, top + 0.29, 0.255), [0.13, 0.03, 0.13], hw);
-  // control panel (servo display) on the arm
-  fr.put("rbox", "monitor", mf + 0.09, top + 0.3, 0.06, [0.012, 0.055, 0.1]);
-  // thread stand at the back right with spools
-  fr.put("cyl", "steel", mf - 0.2, top + 0.3, 0.32, [0.012, 0.6, 0.012]);
-  fr.put("box", "steel", mf - 0.2, top + 0.6, 0.32, [0.02, 0.01, 0.2]);
-  for (const s of [-0.06, 0.06]) {
-    const c = SPOOLS[Math.floor(Math.abs(x * 7 + z * 13 + s * 50)) % SPOOLS.length];
-    fr.put("cone", "tint", mf - 0.2, top + 0.1, 0.32 + s, [0.07, 0.12, 0.07], 0, c);
+  fr.put("sewBody", "machine", mf, top, 0, [1, 1, 1]);
+  fr.put("sewDark", "machineDark", mf, top, 0, [1, 1, 1]);
+  fr.put("sewSteel", "steel", mf, top, 0, [1, 1, 1]);
+  // thread cones under the stand's cross bar (stand at s = 0.17, bar along f)
+  for (const k of [0, 1]) {
+    const c = SPOOLS[Math.floor(Math.abs(x * 7 + z * 13 + k * 3)) % SPOOLS.length];
+    fr.put("cone", "tint", mf - 0.09 - k * 0.1, top + 0.06, 0.17, [0.07, 0.12, 0.07], 0, c);
   }
+  // work on the table: a stack of cut pieces on the right, sometimes a finished bundle on the left
+  const h = hash2(x, z);
+  if (h < 0.85) fr.put("box", "tint", 0.06, top + 0.012, 0.42, [0.26, 0.02 + h * 0.03, 0.2], 0, CUT[Math.floor(h * 97) % CUT.length]);
+  if (h > 0.45) fr.put("box", "tint", 0.02, top + 0.01, -0.44, [0.24, 0.02, 0.18], 0, CUT[Math.floor(h * 53) % CUT.length]);
   // small LED lamp under the arm
   fr.put("box", "led", mf + 0.04, top + 0.27, -0.06, [0.02, 0.01, 0.06]);
 }

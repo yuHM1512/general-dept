@@ -1,5 +1,5 @@
 import type { Builder } from "../builder";
-import { edges, laneRail, laneStations, RAIL_GAP, STATION_OFFSET, type Lane, type Rect } from "../layout";
+import { edges, LANES, laneRail, laneStations, RAIL_GAP, STATION_OFFSET, type Lane, type Rect } from "../layout";
 import { basketCart, btpTrolley, cartonStack, seated, sewTable, standing, type Axis } from "./props";
 
 type Rnd = () => number;
@@ -47,16 +47,25 @@ export function hangerLane(b: Builder, lane: Lane, rnd: Rnd) {
   basketCart(b, cx - 2.1, z0 + 0.9, "z");
 
   // stations both sides
-  for (const z of laneStations(lane)) {
+  for (const [stationIndex, z] of laneStations(lane).entries()) {
     for (const s of [-1, 1]) {
       const tx = cx + s * STATION_OFFSET;
       sewTable(b, tx, z, "z", 1.15, -s, 0);
       b.on("alu", cx + s * 0.95, 0, z - 0.45, 0.05, 2.25, 0.05);
       b.box("board", cx + s * 0.95, 2.1, z - 0.45, 0.03, 0.2, 0.28);
       b.box("boardRed", cx + s * 0.95, 2.22, z - 0.45, 0.035, 0.05, 0.28);
-      // branch rail from main loop to the station
-      b.box("alu", cx + s * 0.66, 2.05, z - 0.2, 0.6, 0.04, 0.04);
-      if (rnd() < 0.9) seated(b, cx + s * 2.42, z, rnd, -s, 0);
+      // branch rail from the main loop out over the machine to the operator, call pendant at its end
+      b.box("alu", cx + s * 1.13, 2.05, z, 1.54, 0.04, 0.04);
+      b.box("alu", cx + s * 1.88, 2.05, z, 0.04, 0.04, 0.3);
+      b.box("steel", cx + s * 1.9, 1.86, z - s * 0.12, 0.008, 0.38, 0.008);
+      b.box("monitor", cx + s * 1.9, 1.63, z - s * 0.12, 0.05, 0.1, 0.07);
+      b.box("led", cx + s * 1.9, 1.65, z - s * 0.12 + 0.036, 0.03, 0.02, 0.002);
+      const anim = isCallStation(lane, stationIndex, s);
+      if (rnd() < 0.9 || anim) {
+        b.skipBody = anim && b.animated; // the animated operator (simulation) takes this seat
+        seated(b, cx + s * 2.42, z, rnd, -s, 0);
+        b.skipBody = false;
+      }
       if (rnd() < 0.25) b.cyl("basketRed", cx + s * 2.6, 0, z + 0.62, 0.18, 0.38);
     }
   }
@@ -112,6 +121,36 @@ export function machineStore(b: Builder, r: Rect, rnd: Rnd) {
   }
 }
 
+/** Stations whose operator is animated (call hanger → take pieces → sew → hang back → send). */
+export function isCallStation(lane: Lane, stationIndex: number, side: number) {
+  const li = LANES.indexOf(lane);
+  return (stationIndex + li * 2 + (side > 0 ? 1 : 0)) % 3 === 0;
+}
+export type CallStation = { lane: number; cx: number; z: number; s: number; k: number };
+export function callStations(): CallStation[] {
+  const out: CallStation[] = [];
+  for (const [li, lane] of LANES.entries()) {
+    const { cx } = laneRail(lane);
+    for (const [i, z] of laneStations(lane).entries())
+      for (const s of [-1, 1]) if (isCallStation(lane, i, s)) out.push({ lane: li, cx, z, s, k: out.length });
+  }
+  return out;
+}
+
+/** Packing tables in Đóng thùng (same placement as finishing(…, "pack")): table centre (x, z). */
+export function packSlots(r: Rect) {
+  const along = r.d;
+  const end = r.z + along / 2 - 1.2;
+  const out: { x: number; z: number }[] = [];
+  for (let u = r.z - along / 2 + 1.3; u < end; u += 2.3) if (!(u + 2.3 >= end && along > 5)) out.push({ x: r.x, z: u });
+  return out;
+}
+/** Pallets of packed cartons waiting for the carton trolley (west side of Đóng thùng). */
+export function packPallets(r: Rect) {
+  const { z0 } = edges(r);
+  return [{ x: r.x - 1.25, z: z0 + 0.85 }, { x: r.x - 1.25, z: z0 + 2.35 }];
+}
+
 const GARMENT = ["#2b2c31", "#3b4a63", "#7d6a4f", "#b9b2a5", "#5a3d3d", "#e5e1d8"];
 
 /**
@@ -119,6 +158,11 @@ const GARMENT = ["#2b2c31", "#3b4a63", "#7d6a4f", "#b9b2a5", "#5a3d3d", "#e5e1d8
  * standing operators, finished-goods trolleys / carton stacks at the far end.
  */
 export function finishing(b: Builder, r: Rect, rnd: Rnd, mode: "qc" | "pack" = "qc") {
+  if (mode === "pack") {
+    const [p0, p1] = packPallets(r);
+    cartonStack(b, p0.x, p0.z, rnd, 3);
+    cartonStack(b, p1.x, p1.z, rnd, 1);
+  }
   const axis: Axis = r.w >= r.d ? "x" : "z";
   const along = axis === "x" ? r.w : r.d;
   const across = axis === "x" ? r.d : r.w;

@@ -20,10 +20,14 @@ class FactoryModel:
     slug: str
     name: str
     description: str
-    viewer_js: str  # file trong static/3d (bundle three.js build từ factory-3d/)
+    # V1 — bản đầu: 3D tương tác + video flythrough + mặt bằng 2D (file trong static/3d)
+    viewer_js: str
     video: str
     poster: str
     plan: str  # mặt bằng 2D (SVG sinh từ cùng layout với 3D)
+    # V2 — sa bàn chi tiết: toà 3 tầng + mô phỏng dòng chảy sản xuất (file trong static/3d)
+    v2_viewer_js: str = ""
+    v2_plan: str = ""
 
 
 # Danh sách mô hình 3D nhà xưởng — thêm xí nghiệp mới ở đây.
@@ -36,6 +40,8 @@ FACTORY_MODELS: list[FactoryModel] = [
         video="xn2-flythrough.mp4",
         poster="xn2-poster.jpg",
         plan="xn2-plan.svg",
+        v2_viewer_js="v2/xn2-viewer.js",
+        v2_plan="v2/xn2-plan.svg",
     ),
 ]
 
@@ -68,11 +74,21 @@ def hdkp_3d_models(request: Request) -> HTMLResponse:
     )
 
 
-@router.get("/3d-model/{slug}", response_class=HTMLResponse)
-def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
+def _exists(filename: str) -> bool:
+    return bool(filename) and (STATIC_3D / filename).is_file()
+
+
+def _model(slug: str) -> FactoryModel:
     model = next((m for m in FACTORY_MODELS if m.slug == slug), None)
     if model is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy mô hình 3D")
+    return model
+
+
+@router.get("/3d-model/{slug}", response_class=HTMLResponse)
+def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
+    """V1: 3D tương tác + video + mặt bằng 2D."""
+    model = _model(slug)
     return templates.TemplateResponse(
         "hdkp_3d_viewer.html",
         {
@@ -82,5 +98,24 @@ def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
             "js_ver": _static_version(model.viewer_js),
             "video_ver": _static_version(model.video),
             "plan_ver": _static_version(model.plan),
+            "has_v2": _exists(model.v2_viewer_js),
+        },
+    )
+
+
+@router.get("/3d-model/{slug}/v2", response_class=HTMLResponse)
+def hdkp_3d_viewer_v2(request: Request, slug: str) -> HTMLResponse:
+    """V2: sa bàn chi tiết (toà 3 tầng) + mô phỏng dòng chảy sản xuất."""
+    model = _model(slug)
+    if not _exists(model.v2_viewer_js):
+        raise HTTPException(status_code=404, detail="Chưa có bản V2 cho mô hình này")
+    return templates.TemplateResponse(
+        "hdkp_3d_viewer_v2.html",
+        {
+            "request": request,
+            "user": _user(request),
+            "model": model,
+            "js_ver": _static_version(model.v2_viewer_js),
+            "plan_ver": _static_version(model.v2_plan),
         },
     )
