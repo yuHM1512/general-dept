@@ -20,14 +20,14 @@ class FactoryModel:
     slug: str
     name: str
     description: str
-    viewer_js: str  # file trong static/3d (bundle three.js build từ factory-3d/)
+    # V1 — bản đầu: 3D tương tác + video flythrough + mặt bằng 2D (file trong static/3d)
+    viewer_js: str
     video: str
     poster: str
     plan: str  # mặt bằng 2D (SVG sinh từ cùng layout với 3D)
-    # Phiên bản Blender (render Cycles từ cùng mô hình): video + ảnh tĩnh chất lượng cao
-    blender_video: str = ""
-    blender_poster: str = ""
-    blender_stills: tuple[tuple[str, str], ...] = ()  # (file trong static/3d, chú thích)
+    # V2 — sa bàn chi tiết: toà 3 tầng + mô phỏng dòng chảy sản xuất (file trong static/3d)
+    v2_viewer_js: str = ""
+    v2_plan: str = ""
 
 
 # Danh sách mô hình 3D nhà xưởng — thêm xí nghiệp mới ở đây.
@@ -40,16 +40,8 @@ FACTORY_MODELS: list[FactoryModel] = [
         video="xn2-flythrough.mp4",
         poster="xn2-poster.jpg",
         plan="xn2-plan.svg",
-        blender_video="xn2-blender-flythrough.mp4",
-        blender_poster="xn2-blender-poster.jpg",
-        blender_stills=(
-            ("blender/xn2-overview.jpg", "Mặt bằng tổng thể"),
-            ("blender/xn2-entrance.jpg", "Lối đi chính"),
-            ("blender/xn2-hanger.jpg", "Chuyền treo T4+7"),
-            ("blender/xn2-corridor.jpg", "Khu để máy luân chuyển"),
-            ("blender/xn2-layout.jpg", "Bố trí sản xuất"),
-            ("blender/xn2-exterior.jpg", "Bên ngoài nhà xưởng"),
-        ),
+        v2_viewer_js="v2/xn2-viewer.js",
+        v2_plan="v2/xn2-plan.svg",
     ),
 ]
 
@@ -86,14 +78,17 @@ def _exists(filename: str) -> bool:
     return bool(filename) and (STATIC_3D / filename).is_file()
 
 
-@router.get("/3d-model/{slug}", response_class=HTMLResponse)
-def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
+def _model(slug: str) -> FactoryModel:
     model = next((m for m in FACTORY_MODELS if m.slug == slug), None)
     if model is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy mô hình 3D")
-    # Bản Blender chỉ hiện khi đã render xong (file có trong static/3d)
-    stills = [(f, cap, _static_version(f)) for f, cap in model.blender_stills if _exists(f)]
-    has_blender = _exists(model.blender_video) or bool(stills)
+    return model
+
+
+@router.get("/3d-model/{slug}", response_class=HTMLResponse)
+def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
+    """V1: 3D tương tác + video + mặt bằng 2D."""
+    model = _model(slug)
     return templates.TemplateResponse(
         "hdkp_3d_viewer.html",
         {
@@ -103,10 +98,24 @@ def hdkp_3d_viewer(request: Request, slug: str) -> HTMLResponse:
             "js_ver": _static_version(model.viewer_js),
             "video_ver": _static_version(model.video),
             "plan_ver": _static_version(model.plan),
-            "has_blender": has_blender,
-            "blender_video_ok": _exists(model.blender_video),
-            "blender_ver": _static_version(model.blender_video),
-            "blender_poster_ok": _exists(model.blender_poster),
-            "blender_stills": stills,
+            "has_v2": _exists(model.v2_viewer_js),
+        },
+    )
+
+
+@router.get("/3d-model/{slug}/v2", response_class=HTMLResponse)
+def hdkp_3d_viewer_v2(request: Request, slug: str) -> HTMLResponse:
+    """V2: sa bàn chi tiết (toà 3 tầng) + mô phỏng dòng chảy sản xuất."""
+    model = _model(slug)
+    if not _exists(model.v2_viewer_js):
+        raise HTTPException(status_code=404, detail="Chưa có bản V2 cho mô hình này")
+    return templates.TemplateResponse(
+        "hdkp_3d_viewer_v2.html",
+        {
+            "request": request,
+            "user": _user(request),
+            "model": model,
+            "js_ver": _static_version(model.v2_viewer_js),
+            "plan_ver": _static_version(model.v2_plan),
         },
     )

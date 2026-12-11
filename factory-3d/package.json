@@ -10,14 +10,10 @@
     "still": "remotion still XN2Flythrough out/still.png",
     "typecheck": "tsc --noEmit",
     "build:assets": "node scripts/build-assets.mjs",
-    "build:web": "esbuild web/viewer.tsx --bundle --minify --format=iife --target=es2020 --jsx=automatic --legal-comments=none --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../static/3d/xn2-viewer.js",
-    "build:video-web": "remotion ffmpeg -y -i out/xn2-flythrough.mp4 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -movflags +faststart -an ../static/3d/xn2-flythrough.mp4",
-    "build:plan": "esbuild scripts/plan.ts --bundle --platform=node --format=cjs --outfile=out/plan.cjs --log-level=warning && node out/plan.cjs ../static/3d/xn2-plan.svg",
-    "build:blender-people": "F:/Tools/Blender/blender.exe -b --python blender/make_people.py -- out/blender/people.blend",
-    "build:blender-scene": "F:/Tools/Blender/blender.exe -b --factory-startup --python blender/build_scene.py -- out/blender",
-    "render:blender": "F:/Tools/Blender/blender.exe -b out/blender/xn2.blend --python blender/render.py -- 0 1799 1 --out out/blender/frames",
-    "build:blender-video": "remotion render XN2Blender out/xn2-blender.mp4 --public-dir=out/blender && remotion ffmpeg -y -i out/xn2-blender.mp4 -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart -an ../static/3d/xn2-blender-flythrough.mp4 && node scripts/blender-stills.mjs",
-    "export:blender": "esbuild scripts/export-blender.ts --bundle --platform=node --format=cjs --jsx=automatic --outfile=out/export-blender.cjs --log-level=warning && node out/export-blender.cjs out/blender"
+    "build:web": "esbuild web/viewer.tsx --bundle --minify --format=iife --target=es2020 --jsx=automatic --legal-comments=none --define:process.env.NODE_ENV=\\\"production\\\" --outfile=../static/3d/v2/xn2-viewer.js",
+    "build:video-web": "remotion ffmpeg -y -i out/xn2-flythrough.mp4 -c:v libx264 -preset slow -crf 28 -pix_fmt yuv420p -movflags +faststart -an out/xn2-flythrough-web.mp4",
+    "build:plan": "esbuild scripts/plan.ts --bundle --platform=node --format=cjs --outfile=out/plan.cjs --log-level=warning && node out/plan.cjs ../static/3d/v2/xn2-plan.svg",
+    "build:people": "F:/Tools/Blender/blender.exe -b --python blender/make_people.py -- out/blender/people.blend && F:/Tools/Blender/blender.exe -b out/blender/people.blend --python blender/export_people_web.py -- src/scene/assets/people.gen.ts"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

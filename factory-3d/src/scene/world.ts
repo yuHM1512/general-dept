@@ -1,5 +1,5 @@
 // Scene content shared by the realtime viewer/video (Scene.tsx) and the Blender export
-// (scripts/export-blender.ts): static instanced primitives + hanger loop definitions.
+// static instanced primitives + hanger loop definitions.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { safeNormals, Builder, rng } from "./builder";

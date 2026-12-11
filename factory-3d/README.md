@@ -11,9 +11,10 @@ npm install
 npm run dev            # Remotion Studio trên trình duyệt: xem, tua timeline từng frame
 npm run render         # xuất out/xn2-flythrough.mp4 (1920×1080, 60fps, 60s)
 npm run render:draft   # bản nháp 960×540
-npm run build:web      # bundle viewer 3D cho portal → ../static/3d/xn2-viewer.js
-npm run build:plan     # mặt bằng 2D (SVG) từ layout.ts → ../static/3d/xn2-plan.svg
-npm run build:video-web  # nén video cho portal → ../static/3d/xn2-flythrough.mp4
+npm run build:web      # bundle viewer V2 (sa bàn) cho portal → ../static/3d/v2/xn2-viewer.js
+npm run build:plan     # mặt bằng 2D (SVG) từ layout.ts → ../static/3d/v2/xn2-plan.svg
+npm run build:video-web  # nén video → out/xn2-flythrough-web.mp4 (video trên app là của V1, không ghi đè)
+npm run build:people   # người MakeHuman (Blender + MPFB) → src/scene/assets/people.gen.ts
 npm run build:assets   # dựng lại mô hình máy may bằng Sculta → src/scene/assets/sewMachine.gen.ts
 npx remotion still XN2Flythrough out/f.png --frame=900   # chụp 1 frame
 npx remotion still XN2Closeup out/c.png --props='{"view":0}'  # cận cảnh 1 trạm may (view 0 | 1) để soi vật liệu
@@ -40,44 +41,33 @@ Máy may được dựng bằng [Sculta](https://github.com/wrong-nebula/sculta)
 `sewMachine.gen.ts` (có commit). Runtime không cần Sculta; `sculta-3d` (GPL-3.0) chỉ là devDependency.
 Camera và móc treo chạy theo số frame (không dùng đồng hồ) → render luôn ổn định, không giật.
 
-## Bản Blender (phiên bản 2 — render Cycles)
+## Hai phiên bản trên app
 
-Bản web (viewer + video Remotion) giữ nguyên. Bản Blender dựng **cùng mô hình** (xuất từ `world.ts`) rồi render
-bằng Blender Cycles: ánh sáng dội thật, vật liệu gạch/kim loại/vải, công nhân là người 3D thật (MakeHuman/MPFB, CC0).
-Trên app: tab **Bản Blender** trong `/hdkp/3d-model/xn2` (chỉ hiện khi đã có file trong `static/3d/`).
+| | Trang | File trong `static/3d/` | Mã nguồn |
+|---|---|---|---|
+| **V1** — 3D tương tác + video + mặt bằng 2D (bản đầu) | `/hdkp/3d-model/xn2` (`hdkp_3d_viewer.html`) | `xn2-viewer.js`, `xn2-flythrough.mp4`, `xn2-poster.jpg`, `xn2-plan.svg` | đóng băng — build từ commit `72468ce` trên `main` |
+| **V2** — sa bàn chi tiết + mô phỏng dòng chảy | `/hdkp/3d-model/xn2/v2` (`hdkp_3d_viewer_v2.html`) | `v2/xn2-viewer.js`, `v2/xn2-plan.svg` | thư mục này (`npm run build:web`, `build:plan`) |
 
-Yêu cầu: Blender ≥ 4.2 tại `F:/Tools/Blender/blender.exe` (bản portable), extension **MPFB** + gói
-`makehuman_system_assets_cc0` giải nén vào thư mục dữ liệu MPFB (`…/extensions/.user/user_default/mpfb/data`).
-GPU NVIDIA (OptiX) — RTX 4070 Ti ≈ 3–4 giây/khung, 1.800 khung ≈ 1,5–2 giờ.
-
-```bash
-npm run export:blender         # scene.glb + scene.json (camera, ray treo, vị trí công nhân) → out/blender
-npm run build:blender-people   # 6 biến thể người (ngồi may / đứng) → out/blender/people.blend
-npm run build:blender-scene    # vật liệu, ánh sáng, camera, chuyền chạy, công nhân → out/blender/xn2.blend
-npm run render:blender         # PNG → out/blender/frames (chạy lại được, bỏ qua khung đã có)
-npm run build:blender-video    # ghép nhãn khu vực + phụ đề (composition XN2Blender) → static/3d/xn2-blender-flythrough.mp4 + ảnh tĩnh
-```
-
-File: `blender/make_people.py` (người), `blender/build_scene.py` (cảnh), `blender/render.py` (render GPU),
-`src/BlenderVideo.tsx` (overlay), `scripts/blender-stills.mjs` (ảnh tĩnh/poster cho app).
+Mã nguồn hiện tại là của V2. File V1 đã commit sẵn, **không build đè** (`build:web`/`build:plan` ghi vào `static/3d/v2/`,
+`build:video-web` chỉ ghi `out/`). Muốn sửa V1: checkout `72468ce` vào worktree riêng, build rồi chép file sang `static/3d/`.
+Bản Blender (render Cycles) đã bỏ; Blender chỉ còn dùng để sinh người MakeHuman cho V2 (`npm run build:people`).
 
 ## Bản 3D tương tác — nâng cấp theo three.js (v3)
 
 - **Người thật**: 6 mẫu MakeHuman (CC0) giảm còn ~4.600 tam giác/người, vẽ bằng InstancedMesh, tô màu áo/quần theo từng công nhân,
-  thêm mũ trùm tóc + khẩu trang. Sinh lại: `npm run build:blender-people` rồi
-  `F:/Tools/Blender/blender.exe -b out/blender/people.blend --python blender/export_people_web.py -- src/scene/assets/people.gen.ts`.
+  thêm mũ trùm tóc + khẩu trang. Sinh lại: `npm run build:people` (Blender portable `F:/Tools/Blender/` + extension MPFB).
 - **GTAO** (three.js `GTAOPass`) trong bộ hậu kỳ: bóng tiếp xúc gầm bàn, chân ghế, góc tường (`src/scene/gtao.ts`);
   web dùng nửa độ phân giải, tắt khi tắt "Chất lượng cao".
 - **Bóng đổ bám theo camera** (ý tưởng CSM): vùng bóng của mặt trời co lại khi nhìn gần → bóng sắc nét (`useShadowFit` trong `Scene.tsx`).
 
-## Sa bàn + dòng chảy sản xuất (v5 — tab "3D tương tác")
+## V2 — Sa bàn + dòng chảy sản xuất
 
 Trình bày kiểu **sa bàn** (diorama): khu đất cắt thành khối có mặt cắt đất, nền studio tối. XN2 nằm ở **tầng 2 của toà
 nhà 3 tầng** (`src/scene/kit/tower.ts`, `FLOOR2_Y`, `FLOOR3`, `LIFT_MAIN`, `LIFT_GOODS` trong `layout.ts`): tầng 1 là khối
 đặc (cửa kính, cửa cuốn kho thành phẩm), tầng 3 + mái mờ dần khi tắt mái → lộ XN2 (tường còn phần thấp 1,25 m).
 Hai sảnh thang hàng: cửa chính (Cửa số 3, phía nam — BTP vào) và Cửa số 2 (phía bắc — thành phẩm xuống kho).
 Toàn bộ nhà xưởng được dựng theo toạ độ sàn tầng 2 rồi nâng lên bằng `<group position-y={FLOOR2_Y}>`; khu đất
-dựng riêng (`builder.site`). Chỉ bật ở viewer web (`<FactoryWorld diorama>`); video Remotion và bản Blender vẫn như cũ.
+dựng riêng (`builder.site`). Chỉ bật ở viewer web (`<FactoryWorld diorama>`); video Remotion dùng ngoại cảnh cũ.
 
 - **Khu đất** (`src/scene/kit/site.ts`, theo sơ đồ mặt bằng công ty 10/2026): chỉ toà 3 tầng + đường nội bộ quanh toà;
   phía trước là vỉa hè có lối đi bộ (người đi lại) và chỗ đỗ container trước kho thành phẩm tầng 1 (xuất hàng ngoài phạm vi XN2).
@@ -96,5 +86,5 @@ dựng riêng (`builder.site`). Chỉ bật ở viewer web (`<FactoryWorld diora
 - **Camera điện ảnh** (`web/viewer.tsx`, mảng `SHOTS`): 7 cảnh CAM 01–07 (toà nhà 3 tầng, toàn cảnh XN2, nhập BTP, chia BTP,
   chuyền treo gọi móc, đóng thùng, thành phẩm xuống kho). "Tự tham quan" tự chuyển cảnh; kéo/cuộn chuột → tự do,
   12 s không thao tác → tour tiếp tục. Ở trên cao có hiệu ứng tilt-shift (mô hình thu nhỏ).
-- **HUD** nằm trong `templates/hdkp_3d_viewer.html`: logo, đồng hồ ca (1 s thật = 30 s xưởng), tên camera, menu Góc nhìn,
+- **HUD** nằm trong `templates/hdkp_3d_viewer_v2.html`: logo, đồng hồ ca (1 s thật = 30 s xưởng), tên camera, menu Góc nhìn,
   nút mái/nhãn/chất lượng/tạm dừng/toàn màn hình. Bundle gọi `onShot`, `onTick`, `onChange`.

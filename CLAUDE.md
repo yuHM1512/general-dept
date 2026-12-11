@@ -95,7 +95,7 @@ Helpers: `_current_user(request)`, `_is_admin(request)`.
 | `/` | Portal homepage | `homepage.html` |
 | `/rcp/*` | Audit lương RCP: upload Excel, xem dashboard, tìm nhân viên dưới mức lương tối thiểu, cấu hình hanging line theo đơn vị | `home_rcp.html`, `dashboard_rcp.html`, `data_rcp.html`, `preview_below_target.html` |
 | `/internal-audit/*` | Audit 5S nội bộ: chọn đơn vị/bộ phận → chấm điểm checklist → xem kết quả → quản lý hành động khắc phục (HDKP) | `home_internal.html`, `5s_*.html`, `ewb_guide.html` |
-| `/hdkp/*` | HĐKP đánh giá: hub → `3D Model` → viewer 3D tương tác + video MP4 theo xí nghiệp (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`) | `hdkp_home.html`, `hdkp_3d_models.html`, `hdkp_3d_viewer.html` |
+| `/hdkp/*` | HĐKP đánh giá: hub → `3D Model` → V1 (3D tương tác + video MP4) và V2 (sa bàn + mô phỏng dòng chảy) theo xí nghiệp (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`) | `hdkp_home.html`, `hdkp_3d_models.html`, `hdkp_3d_viewer.html`, `hdkp_3d_viewer_v2.html` |
 | `/api/*` | JSON API (stats, filters, ingest jobs, hanging-lines, export xlsx, CRUD audit) | — |
 
 ### RCP (audit lương tối thiểu vùng)
@@ -115,16 +115,13 @@ Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi st
 ### 3D Model nhà xưởng (`factory-3d/`)
 
 Project Node **riêng** (Remotion + three.js/React Three Fiber) — runtime FastAPI không cần Node.
-Output đã build được commit vào `static/3d/`: `xn2-viewer.js` (bundle viewer, global `XN2Viewer.mount`),
-`xn2-flythrough.mp4`, `xn2-poster.jpg`, `xn2-plan.svg` (mặt bằng 2D sinh từ cùng `layout.ts`).
-Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer), `npm run build:plan` (mặt bằng 2D),
-`npm run render && npm run build:video-web` (video). Máy may dựng bằng Sculta lúc build
-(`scripts/sculta/sew-machine.mjs` → `npm run build:assets` → `src/scene/assets/sewMachine.gen.ts`, rồi `build:web`).
-**Bản Blender** (phiên bản 2, render Cycles, người MakeHuman CC0): `npm run export:blender` → `build:blender-people`
-→ `build:blender-scene` → `render:blender` → `build:blender-video` → `static/3d/xn2-blender-flythrough.mp4` + `static/3d/blender/*.jpg`;
-hiện ở tab "Bản Blender" (field `blender_*` trong `FactoryModel`). Blender portable ở `F:/Tools/Blender/`.
-Viewer web là **sa bàn** (XN2 = tầng 2 toà 3 tầng, `kit/tower.ts`) + mô phỏng dòng chảy đẩy tay (`src/scene/sim.ts`, `kit/site.ts`, camera `SHOTS` trong `web/viewer.tsx`;
-HUD trong `hdkp_3d_viewer.html`).
+Có **2 phiên bản** trên app (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`):
+- **V1** `/hdkp/3d-model/xn2` (`hdkp_3d_viewer.html`): 3D tương tác + video + mặt bằng 2D. File đóng băng trong `static/3d/`
+  (`xn2-viewer.js`, `xn2-flythrough.mp4`, `xn2-poster.jpg`, `xn2-plan.svg`) — build từ commit `72468ce`, không build đè.
+- **V2** `/hdkp/3d-model/xn2/v2` (`hdkp_3d_viewer_v2.html`): sa bàn chi tiết — XN2 là tầng 2 toà 3 tầng (`kit/tower.ts`),
+  mô phỏng dòng chảy đẩy tay (`src/scene/sim.ts`, `kit/site.ts`, camera `SHOTS` trong `web/viewer.tsx`).
+  Mã nguồn hiện tại là V2: `npm run build:web` → `static/3d/v2/xn2-viewer.js`, `npm run build:plan` → `static/3d/v2/xn2-plan.svg`.
+Máy may dựng bằng Sculta lúc build (`npm run build:assets`); người MakeHuman sinh bằng Blender (`npm run build:people`).
 Chi tiết: `factory-3d/README.md`.
 
 ## Database
