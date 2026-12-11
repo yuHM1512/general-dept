@@ -453,7 +453,7 @@
   // Mục tiêu đã lưu (nhập ở trang cấu hình RCP); TARGET là mục tiêu đang áp dụng cho bộ lọc dashboard.
   const SAVED_TARGET = Number(targetEl?.dataset?.target || targetEl?.textContent || 0);
   const DEFAULT_CUSTOM_TARGET = 6600000;
-  let targetMode = "saved"; // "saved" | "custom"
+  let targetMode = "custom"; // "saved" | "custom" — mặc định áp dụng mục tiêu tự nhập 6.600.000
   let customTarget = DEFAULT_CUSTOM_TARGET;
   let TARGET = SAVED_TARGET;
   const TARGET_COLOR = "#FF8C00";
