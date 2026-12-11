@@ -79,8 +79,9 @@ Hai sảnh thang hàng: cửa chính (Cửa số 3, phía nam — BTP vào) và 
 Toàn bộ nhà xưởng được dựng theo toạ độ sàn tầng 2 rồi nâng lên bằng `<group position-y={FLOOR2_Y}>`; khu đất
 dựng riêng (`builder.site`). Chỉ bật ở viewer web (`<FactoryWorld diorama>`); video Remotion và bản Blender vẫn như cũ.
 
-- **Khu đất** (`src/scene/kit/site.ts`): hàng rào, cổng + nhà bảo vệ + cột cờ, nhà xe máy, bãi ô tô, cây xanh;
-  container chờ xuất đỗ trước kho thành phẩm tầng 1 (xuất hàng ngoài phạm vi XN2).
+- **Khu đất** (`src/scene/kit/site.ts`, theo sơ đồ mặt bằng công ty 10/2026): chỉ toà 3 tầng + đường nội bộ quanh toà;
+  phía trước là vỉa hè có lối đi bộ (người đi lại) và chỗ đỗ container trước kho thành phẩm tầng 1 (xuất hàng ngoài phạm vi XN2).
+  Không dựng hàng rào, cổng, nhà xe hay xe chạy ngoài đường.
 - **Mô phỏng dòng chảy** (`src/scene/sim.ts`, vẽ bởi `FleetView.tsx`) — mọi vận chuyển trong xưởng **đẩy tay**, không có xe lái:
   thang hàng → cửa chính → xe đẩy BTP thùng tôn vào Phối hàng → xe chia BTP ra đầu chuyền → chuyền treo (công nhân bấm
   nút gọi móc, móc chạy theo nhánh ray vào trạm, lấy BTP xuống may, treo lại, bấm nút trả móc; đèn vàng = gọi, xanh = trả)

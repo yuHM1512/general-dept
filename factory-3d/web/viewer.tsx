@@ -61,7 +61,7 @@ export const SHOTS: Shot[] = [
     roof: true,
     labels: false,
     dur: 13,
-    cam: orbit([4, 5, 14], 96, 46, 1.12, 0.018),
+    cam: orbit([4, 5, 12], 84, 40, 1.12, 0.018),
   },
   {
     id: "overview",
@@ -70,7 +70,7 @@ export const SHOTS: Shot[] = [
     roof: false,
     labels: false,
     dur: 15,
-    cam: orbit([1, FY - 4, 8], 168, FY + 104, 2.2, -0.01),
+    cam: orbit([3, FY - 4, 6], 118, FY + 76, 2.2, -0.01),
   },
   {
     id: "inbound",

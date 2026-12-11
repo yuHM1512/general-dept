@@ -149,23 +149,16 @@ export function laneStations(l: Lane) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sa bàn (diorama): khu đất cắt thành khối, đường nội bộ phía bắc cho xe nhập / xuất hàng.
-/** Island bounds (m). Everything outside is cut away (vehicles are clipped at these edges). */
-export const SITE = { x0: -84, x1: 86, z0: -46, z1: 62 };
-/** Top of the grass (m). */
+// Sa bàn (diorama): chỉ toà nhà 3 tầng (Tầng 1 kho thành phẩm + phụ liệu, Tầng 2–3 các xí nghiệp may —
+// sơ đồ mặt bằng công ty 10/2026) và đường nội bộ quanh toà; phía trước (nam) là đường đi bộ + chỗ đỗ container.
+/** Island bounds (m). */
+export const SITE = { x0: -58, x1: 64, z0: -36, z1: 46 };
+/** Top of the ground (m). */
 export const GROUND_Y = -0.07;
-/** Hàng rào khu xưởng (inside the island). */
-export const FENCE = { x0: -56, x1: 62, z0: -34, z1: 38 };
-/** Đường nội bộ phía bắc (logistics), chạy dọc x; làn xe vào (phía nhà xưởng) và làn ra. */
-export const NORTH_ROAD = { z: -28.5, w: 8 };
-/** Đường công cộng phía tây (x) và phía nam (z). */
-export const WEST_ROAD = { x: -62, w: 9 };
-export const SOUTH_ROAD = { z: 42, w: 9 };
-/** Cửa nhập BTP / phụ liệu (cửa bắc cạnh kho) và Cửa số 2 (xuất thành phẩm). */
-export const DOCK_IN_X = (X(322) + X(374)) / 2;
-export const DOCK_OUT_X = (X(1518) + X(1568)) / 2;
-/** Cổng chính (phía nam, thẳng Cửa số 3). */
-export const GATE_X = (X(654) + X(704)) / 2;
+/** Vỉa hè quanh toà nhà (m, tính từ mép tường). */
+export const WALK_W = 2.2;
+/** Đường nội bộ phía trước: vỉa hè đi bộ rộng (z0..z1) rồi lòng đường (container đỗ sát vỉa hè). */
+export const FRONT = { walk0: 26.1, walk1: 30.5, road1: 41 };
 
 // Toà nhà 3 tầng: XN2 là tầng 2. Toạ độ của nhà xưởng (hall) tính từ sàn tầng 2;
 // trong sa bàn cả khối hall được nâng lên FLOOR2_Y.

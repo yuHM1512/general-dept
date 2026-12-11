@@ -199,7 +199,7 @@ export function buildRoof(b: Builder, rnd: Rnd) {
 }
 
 export function buildExterior(b: Builder, rnd: Rnd, diorama = false) {
-  if (diorama) return buildDiorama(b, rnd);
+  if (diorama) return buildDiorama(b);
   b.box("grass", 0, -0.12, 0, 900, 0.1, 900);
   b.box("concrete", 3, -0.06, 3, 118, 0.04, 70);
   // roads

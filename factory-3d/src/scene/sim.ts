@@ -10,10 +10,9 @@
 import * as THREE from "three";
 import { Builder, rng, type Shape } from "./builder";
 import type { MatKey } from "./materials";
-import { BUILDING, edges, LANES, LIFT_GOODS, LIFT_MAIN, RAIL_GAP, SITE, SOUTH_ROAD, ZONES } from "./layout";
+import { BUILDING, edges, FRONT, LANES, LIFT_GOODS, LIFT_MAIN, RAIL_GAP, SITE, ZONES } from "./layout";
 import { callStations, packPallets, packSlots, RAIL_Y } from "./kit/lines";
 import { posedHuman, workerLook } from "./kit/people";
-import { car } from "./kit/site";
 import { laneClothColor } from "./world";
 
 // ------------------------------------------------------------------------------------------------
@@ -482,29 +481,21 @@ export function agents(): Agent[] {
     });
   }
 
-  // --- ngoài toà nhà: container chờ xuất (kho thành phẩm tầng 1) + xe trên đường công cộng --------------
+  // --- ngoài toà nhà: container chờ xuất (kho thành phẩm tầng 1) + người đi bộ --------------
   {
     const asm = assemble(containerTruck);
-    list.push({ id: "container", asm, ground: true, pose: () => ({ x: 9.5, z: edges(BUILDING).z1 + 4.6, yaw: Math.PI }) });
+    list.push({ id: "container", asm, ground: true, pose: () => ({ x: 9.2, z: FRONT.walk1 + 1.78, yaw: Math.PI }) });
   }
   {
-    const colors = ["#e8e8e5", "#1f2226", "#8e959c", "#24406d", "#5d0f17", "#c7c9cb"];
-    const L = SITE.x1 - SITE.x0 + 40;
-    for (let k = 0; k < 5; k++) {
-      const east = k % 2 === 0;
-      const z = SOUTH_ROAD.z + (east ? 2.2 : -2.2);
-      const v = 8 + (k % 3) * 1.5;
-      const asm = assemble((b) => car(b, 0, 0, colors[k]), undefined, true, Math.PI / 2);
-      list.push({
-        id: `car${k}`,
-        asm,
-        ground: true,
-        pose: (t) => {
-          const u = mod(t * v + k * 47, L);
-          const x = east ? SITE.x0 - 20 + u : SITE.x1 + 20 - u;
-          return { x, z, yaw: east ? 0 : Math.PI };
-        },
-      });
+    // người đi bộ trên lối đi bộ phía trước toà nhà
+    const lz = (FRONT.walk0 + FRONT.walk1) / 2;
+    const walksOut: [number, number, number, number][] = [
+      [-40, 36, lz - 0.45, 0.95],
+      [30, -30, lz + 0.45, 1.05],
+    ];
+    for (const [i, [xa, xb, z, v]] of walksOut.entries()) {
+      const s = shuttle(new Path([[xa, z], [xb, z]]), { speed: v, acc: 1.2, waitA: 4, waitB: 6, phase: i * 23 });
+      list.push({ id: `ped${i}`, ground: true, asm: assemble((b) => pusher(b, rnd, i + 5, false)), pose: (t) => ({ ...strideShow(s.fn(t)), y: 0.08 }) });
     }
   }
 
