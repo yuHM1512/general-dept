@@ -262,7 +262,7 @@ tailwind.config = {
     s.src = JS_URL;
     s.onload = () => {
       viewer = window.XN2Viewer.mount(document.getElementById("viewer"), {
-        view: "overview",
+        view: "building",
         onChange: (st) => { state = st; render(st); },
         onShot,
         onTick,

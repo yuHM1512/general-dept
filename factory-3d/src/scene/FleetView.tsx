@@ -33,9 +33,10 @@ const _one = new THREE.Vector3(1, 1, 1);
 const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 const _up = new THREE.Vector3(0, 1, 0);
 
-export function Fleet({ t }: { t: number }) {
+/** `ground`: agents on the site (world y); otherwise agents in the hall (rendered inside the raised group). */
+export function Fleet({ t, ground = false }: { t: number; ground?: boolean }) {
   const gl = useThree((s) => s.gl);
-  const list = useMemo(agents, []);
+  const list = useMemo(() => agents().filter((a) => !!a.ground === ground), [ground]);
   const groups = useMemo(() => {
     const map = new Map<string, Group>();
     list.forEach((a, ai) => {
@@ -79,7 +80,8 @@ export function Fleet({ t }: { t: number }) {
       if (!mesh) return;
       g.slots.forEach((s, i) => {
         const p = poses[s.agent];
-        if (p.hidden || (s.item.load && !p.load)) mesh.setMatrixAt(i, _zero);
+        const tag = s.item.tag;
+        if (p.hidden || (s.item.load && !p.load) || (tag && !p.show?.includes(tag))) mesh.setMatrixAt(i, _zero);
         else mesh.setMatrixAt(i, _m.multiplyMatrices(world[s.agent], s.item.m));
       });
       mesh.instanceMatrix.needsUpdate = true;

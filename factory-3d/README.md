@@ -70,22 +70,30 @@ File: `blender/make_people.py` (người), `blender/build_scene.py` (cảnh), `b
   web dùng nửa độ phân giải, tắt khi tắt "Chất lượng cao".
 - **Bóng đổ bám theo camera** (ý tưởng CSM): vùng bóng của mặt trời co lại khi nhìn gần → bóng sắc nét (`useShadowFit` trong `Scene.tsx`).
 
-## Sa bàn + dòng chảy sản xuất (v4 — tab "3D tương tác")
+## Sa bàn + dòng chảy sản xuất (v5 — tab "3D tương tác")
 
-Trình bày kiểu **sa bàn** (diorama): khu đất cắt thành khối có mặt cắt đất, nền studio tối, nhà xưởng cắt mặt
-(tắt mái → tường còn lại phần thấp 1,25 m, thấy bên trong như nhà búp bê). Chỉ bật ở viewer web (`<FactoryWorld diorama>`);
-video Remotion và bản Blender vẫn dùng ngoại cảnh cũ.
+Trình bày kiểu **sa bàn** (diorama): khu đất cắt thành khối có mặt cắt đất, nền studio tối. XN2 nằm ở **tầng 2 của toà
+nhà 3 tầng** (`src/scene/kit/tower.ts`, `FLOOR2_Y`, `FLOOR3`, `LIFT_MAIN`, `LIFT_GOODS` trong `layout.ts`): tầng 1 là khối
+đặc (cửa kính, cửa cuốn kho thành phẩm), tầng 3 + mái mờ dần khi tắt mái → lộ XN2 (tường còn phần thấp 1,25 m).
+Hai sảnh thang hàng: cửa chính (Cửa số 3, phía nam — BTP vào) và Cửa số 2 (phía bắc — thành phẩm xuống kho).
+Toàn bộ nhà xưởng được dựng theo toạ độ sàn tầng 2 rồi nâng lên bằng `<group position-y={FLOOR2_Y}>`; khu đất
+dựng riêng (`builder.site`). Chỉ bật ở viewer web (`<FactoryWorld diorama>`); video Remotion và bản Blender vẫn như cũ.
 
-- **Khu đất** (`src/scene/kit/site.ts`, hằng số `SITE`, `FENCE`, `NORTH_ROAD`… trong `layout.ts`): đường nội bộ phía bắc cho
-  xe nhập/xuất, hàng rào, cổng + nhà bảo vệ + cột cờ, nhà xe máy công nhân, bãi ô tô, cây xanh, vạch bến xe trước 2 cửa.
-- **Mô phỏng dòng chảy** (`src/scene/sim.ts`, vẽ bởi `FleetView.tsx`): mọi chuyển động là hàm thuần của thời gian `t`
-  (dùng được cho cả video sau này). Chu kỳ logistics 170 s:
-  xe tải giao BTP → xe nâng đưa vào kho → xe đẩy BTP từ Phối hàng ra đầu chuyền → chuyền treo →
-  xe đẩy thành phẩm từ Hoàn thành sang Đóng thùng → băng tải + máy dò kim → xe nâng ra Cửa số 2 → container.
-  Thêm người đi lại trên lối đi, ô tô chạy trên đường. Xe chạy ra mép sa bàn bị cắt bằng clipping plane.
-  Thêm/sửa tác nhân: viết một "assembly" (dựng bằng `Builder` quanh gốc toạ độ, hướng +x) + hàm `pose(t)` trong `agents()`.
-- **Camera điện ảnh** (`web/viewer.tsx`, mảng `SHOTS`): 6 cảnh CAM 01–06 (toàn cảnh, nhập BTP, bám xe BTP, chuyền treo,
-  đóng thùng, xuất hàng). "Tự tham quan" tự chuyển cảnh; kéo/cuộn chuột → chế độ tự do, 12 s không thao tác → tour tiếp tục.
-  Ở trên cao có hiệu ứng tilt-shift (mô hình thu nhỏ).
+- **Khu đất** (`src/scene/kit/site.ts`): hàng rào, cổng + nhà bảo vệ + cột cờ, nhà xe máy, bãi ô tô, cây xanh;
+  container chờ xuất đỗ trước kho thành phẩm tầng 1 (xuất hàng ngoài phạm vi XN2).
+- **Mô phỏng dòng chảy** (`src/scene/sim.ts`, vẽ bởi `FleetView.tsx`) — mọi vận chuyển trong xưởng **đẩy tay**, không có xe lái:
+  thang hàng → cửa chính → xe đẩy BTP thùng tôn vào Phối hàng → xe chia BTP ra đầu chuyền → chuyền treo (công nhân bấm
+  nút gọi móc, móc chạy theo nhánh ray vào trạm, lấy BTP xuống may, treo lại, bấm nút trả móc; đèn vàng = gọi, xanh = trả)
+  → xe sàn chở thành phẩm từ Hoàn thành sang Đóng thùng → đóng thùng thủ công, pallet → xe đẩy thùng ra Cửa số 2 → thang hàng.
+  - Người chuyển động là **flip-book** các tư thế MakeHuman (`anim_push_a/b`, `anim_walk_a/b`, `anim_reach` trong
+    `blender/make_people.py`); một assembly chứa nhiều tư thế gắn `tag`, `pose(t).show` chọn tư thế hiển thị.
+  - **Không xuyên nhau:** mỗi xe có làn riêng hoặc giữ làn phải (`keep`); 3 xe chia BTP dùng chu kỳ chung `CYCLE`, pha/thời gian
+    chờ dò bằng `scripts/sim-tune.ts` (`DIST_TUNE`). Sau khi sửa đường đi, chạy kiểm tra va chạm (khoảng hở âm = chạm nhau):
+    `npx esbuild scripts/sim-collide.ts --bundle --platform=node --format=cjs --outfile=out/collide.cjs && node out/collide.cjs`
+  - Thêm/sửa tác nhân: viết một "assembly" (dựng bằng `Builder` quanh gốc toạ độ, hướng +x) + hàm `pose(t)` trong `agents()`;
+    `ground: true` cho tác nhân ngoài sân (toạ độ thế giới), còn lại theo toạ độ nhà xưởng.
+- **Camera điện ảnh** (`web/viewer.tsx`, mảng `SHOTS`): 7 cảnh CAM 01–07 (toà nhà 3 tầng, toàn cảnh XN2, nhập BTP, chia BTP,
+  chuyền treo gọi móc, đóng thùng, thành phẩm xuống kho). "Tự tham quan" tự chuyển cảnh; kéo/cuộn chuột → tự do,
+  12 s không thao tác → tour tiếp tục. Ở trên cao có hiệu ứng tilt-shift (mô hình thu nhỏ).
 - **HUD** nằm trong `templates/hdkp_3d_viewer.html`: logo, đồng hồ ca (1 s thật = 30 s xưởng), tên camera, menu Góc nhìn,
   nút mái/nhãn/chất lượng/tạm dừng/toàn màn hình. Bundle gọi `onShot`, `onTick`, `onChange`.

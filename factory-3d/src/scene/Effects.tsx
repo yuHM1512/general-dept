@@ -153,7 +153,7 @@ export function GlossyFloor({ opacity = 0.32, resolution = 0.5 }: { opacity?: nu
 }
 
 /** Fog tightens when the camera is inside the hall (depth haze like the photos), relaxes outside. */
-export function DepthHaze({ diorama = false }: { diorama?: boolean }) {
+export function DepthHaze({ diorama = false, floorY = 0 }: { diorama?: boolean; floorY?: number }) {
   const camera = useThree((s) => s.camera);
   const scene = useThree((s) => s.scene);
   const inside = new THREE.Color("#e3e1dc");
@@ -164,7 +164,8 @@ export function DepthHaze({ diorama = false }: { diorama?: boolean }) {
     const p = camera.position;
     const b = BUILDING;
     const inPlan = Math.abs(p.x - b.x) < b.w / 2 + 2 && Math.abs(p.z - b.z) < b.d / 2 + 2;
-    const k = inPlan ? THREE.MathUtils.smoothstep(p.y, 4.5, 9) : 1; // 0 inside → 1 outside
+    const inHall = inPlan && p.y > floorY - 0.5;
+    const k = inHall ? THREE.MathUtils.smoothstep(p.y - floorY, 4.5, 9) : 1; // 0 inside → 1 outside
     fog.near = THREE.MathUtils.lerp(22, diorama ? 320 : 110, k);
     fog.far = THREE.MathUtils.lerp(190, diorama ? 1400 : 480, k);
     fog.color.copy(inside).lerp(outside, k);

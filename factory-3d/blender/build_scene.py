@@ -356,7 +356,7 @@ for o in (hanger_src, garment_src):
 PEOPLE_BLEND = os.path.join(DATA, "people.blend")
 if SPEC.get("people") and os.path.exists(PEOPLE_BLEND):
     with bpy.data.libraries.load(PEOPLE_BLEND, link=False) as (src, dst):
-        dst.collections = [c for c in src.collections if c.startswith("person_")]
+        dst.collections = [c for c in src.collections if c.startswith("person_") and not c.startswith("person_anim")]
     variants = {"seated": [], "standing": []}
     hidden = bpy.data.collections.new("_person_sources")
     scene.collection.children.link(hidden)

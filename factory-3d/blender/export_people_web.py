@@ -116,7 +116,7 @@ for ob in sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o
     crown = hb + ub * (crown - hb).dot(ub)  # project onto the axis
     head = to_three(hb)
     up = to_three(ub)
-    out[ob.name] = {"kind": "seated" if ob.name.startswith("seated") else "standing", "head": [round(v, 4) for v in head], "crown": [round(v, 4) for v in to_three(crown)], "up": [round(v, 4) for v in up], "parts": parts}
+    out[ob.name] = {"kind": "anim" if ob.name.startswith("anim") else "seated" if ob.name.startswith("seated") else "standing", "head": [round(v, 4) for v in head], "crown": [round(v, 4) for v in to_three(crown)], "up": [round(v, 4) for v in up], "parts": parts}
     total[ob.name] = n_tris
     print(f"[web-people] {ob.name}: {n_tris} tris, head {out[ob.name]['head']} crown {out[ob.name]['crown']}")
 

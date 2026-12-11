@@ -7,15 +7,22 @@ import { edges, FLAT_LINES, LANES, ZONES, type Rect } from "./layout";
 import { buildExterior, buildRoof, buildShell } from "./kit/building";
 import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP } from "./kit/lines";
 import { serviceRooms, storageAreas } from "./kit/areas";
+import { buildStack } from "./kit/tower";
 
 /** All static primitives; `opts.people` records workers instead of building their bodies. */
 export function buildStatic(opts: { people?: boolean; realPeople?: boolean; diorama?: boolean } = {}) {
   const b = new Builder();
   if (opts.people) b.people = [];
   b.realPeople = opts.realPeople ?? true;
+  b.animated = !!opts.diorama;
   const rnd = rng(29);
-  // separate stream: the diorama must not shift the random layout of the hall
-  buildExterior(b, opts.diorama ? rng(31) : rnd, opts.diorama);
+  if (opts.diorama) {
+    // site at world y = 0 (separate random stream so the hall layout does not shift);
+    // the hall incl. the 3-storey shell is raised to floor 2 by the renderer
+    b.site = new Builder();
+    buildExterior(b.site, rng(31), true);
+    buildStack(b);
+  } else buildExterior(b, rnd);
   buildShell(b, rnd);
   buildRoof(b, rnd);
   for (const l of LANES) hangerLane(b, l, rnd);

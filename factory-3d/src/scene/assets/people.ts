@@ -25,7 +25,7 @@ function decode(part: Part) {
 
 export type HumanVariant = {
   name: string;
-  kind: "seated" | "standing";
+  kind: "seated" | "standing" | "anim";
   /** Base of the skull and skull axis (local frame: x forward, y up, z right). */
   head: [number, number, number];
   /** Top of the skull/hair on the skull axis. */

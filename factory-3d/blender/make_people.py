@@ -35,6 +35,12 @@ VARIANTS = [
     ("seated_d", "seated", dict(age=0.6, weight=0.55, height=0.42, muscle=0.5), "bob01", "female_casualsuit01"),
     ("standing_a", "standing", dict(age=0.5, weight=0.5, height=0.48, muscle=0.5), "ponytail01", "female_casualsuit01"),
     ("standing_b", "standing", dict(age=0.45, weight=0.45, height=0.45, muscle=0.45), "short02", "female_casualsuit01"),
+    # animation key poses for the web simulation (flip-book): same bodies as seated_a / standing_a / standing_b
+    ("anim_reach", "reach", dict(age=0.45, weight=0.45, height=0.45, muscle=0.45), "ponytail01", "female_casualsuit01"),
+    ("anim_push_a", "push_a", dict(age=0.5, weight=0.5, height=0.48, muscle=0.5), "ponytail01", "female_casualsuit01"),
+    ("anim_push_b", "push_b", dict(age=0.5, weight=0.5, height=0.48, muscle=0.5), "ponytail01", "female_casualsuit01"),
+    ("anim_walk_a", "walk_a", dict(age=0.45, weight=0.45, height=0.45, muscle=0.45), "short02", "female_casualsuit01"),
+    ("anim_walk_b", "walk_b", dict(age=0.45, weight=0.45, height=0.45, muscle=0.45), "short02", "female_casualsuit01"),
 ]
 
 
@@ -106,6 +112,53 @@ def pose(rig, kind, fwd):
     def side(lr):  # .L is the character's left
         return -S if lr == "L" else S
 
+    if kind in ("push_a", "push_b", "walk_a", "walk_b"):
+        # one stride key: leading leg forward, trailing leg back with a bent knee
+        lead = "L" if kind.endswith("_a") else "R"
+        for lr in "LR":
+            out = side(lr)
+            fw = lr == lead
+            thigh = (F * 0.36 - U) if fw else (-F * 0.3 - U)
+            shin = (F * 0.12 - U) if fw else (-F * 0.55 - U)
+            aim(rig, f"upperleg01.{lr}", thigh + out * 0.04)
+            aim(rig, f"upperleg02.{lr}", thigh + out * 0.04)
+            aim(rig, f"lowerleg01.{lr}", shin)
+            aim(rig, f"lowerleg02.{lr}", shin)
+            aim(rig, f"foot.{lr}", F * 0.9 - U * 0.3 if fw else F * 0.6 - U * 0.75)
+        pushing = kind.startswith("push")
+        lean = 0.14 if pushing else 0.04
+        for b in ("spine05", "spine04", "spine03", "spine02", "spine01"):
+            aim(rig, b, U * math.cos(lean) + F * math.sin(lean))
+        aim(rig, "head", U * math.cos(0.15) + F * math.sin(0.15))
+        for lr in "LR":
+            out = side(lr)
+            if pushing:
+                # both hands on the trolley handle at ~1 m, elbows bent
+                aim(rig, f"upperarm01.{lr}", -U * 0.75 + F * 0.55 + out * 0.12)
+                aim(rig, f"upperarm02.{lr}", -U * 0.75 + F * 0.55 + out * 0.12)
+                aim(rig, f"lowerarm01.{lr}", F * 0.97 + U * 0.05 - out * 0.12)
+                aim(rig, f"lowerarm02.{lr}", F * 0.97 + U * 0.05 - out * 0.12)
+                aim(rig, f"wrist.{lr}", F * 0.95 - U * 0.2)
+            else:
+                # arms swing opposite to the legs
+                sw = -0.3 if lr == lead else 0.3
+                aim(rig, f"upperarm01.{lr}", -U + F * sw + out * 0.12)
+                aim(rig, f"upperarm02.{lr}", -U + F * sw + out * 0.12)
+                aim(rig, f"lowerarm01.{lr}", -U + F * (sw + 0.25) + out * 0.04)
+                aim(rig, f"lowerarm02.{lr}", -U + F * (sw + 0.25) + out * 0.04)
+                aim(rig, f"wrist.{lr}", -U + F * (sw + 0.25))
+        return
+    if kind == "reach":
+        # seated operator raising the right hand to the station call button / the hanger above
+        pose(rig, "seated", fwd)
+        out = side("R")
+        aim(rig, "upperarm01.R", U * 0.7 + F * 0.62 + out * 0.2)
+        aim(rig, "upperarm02.R", U * 0.7 + F * 0.62 + out * 0.2)
+        aim(rig, "lowerarm01.R", U * 0.62 + F * 0.75 - out * 0.05)
+        aim(rig, "lowerarm02.R", U * 0.62 + F * 0.75 - out * 0.05)
+        aim(rig, "wrist.R", U * 0.5 + F * 0.85)
+        aim(rig, "head", U * math.cos(0.05) + F * math.sin(0.05))  # looks up at the hanger
+        return
     if kind == "seated":
         lean = 0.32
         for lr in "LR":

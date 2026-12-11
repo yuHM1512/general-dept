@@ -303,6 +303,11 @@ function createMaterials() {
     tire: std("#202326", { roughness: 0.85 }),
     carGlass: std("#25313b", { roughness: 0.08, metalness: 0.6 }),
     vehicle: std("#ffffff", { roughness: 0.35, metalness: 0.25 }),
+    // 3-storey building around XN2: ground floor stays, floor 3 fades with the roof
+    facade: std("#dcd7cd", { roughness: 0.9 }),
+    facadeGlass: std("#3f5a6c", { roughness: 0.1, metalness: 0.6 }),
+    upper: std("#e2ddd3", { roughness: 0.9, transparent: true }),
+    upperGlass: std("#46637a", { roughness: 0.1, metalness: 0.6, transparent: true }),
     asphalt: std("#5f6365", { roughness: 0.95 }),
     concrete: std("#bdb8ad", { roughness: 0.95 }),
     trunk: std("#6b4f36"),
@@ -333,5 +338,5 @@ export const mats = (): Mats => (cache ??= createMaterials());
 
 export const FADE_KEYS: MatKey[] = ["roof", "ceiling", "roofUnit", "ceilLight", "ceilPipe", "ceilDuct"];
 /** Perimeter walls (+ windows, door frames, wall fan) open up together with the roof → airy top view. */
-export const WALL_FADE_KEYS: MatKey[] = ["wallExt", "wallTile", "glass", "trim", "shutter", "fan", "wall"];
+export const WALL_FADE_KEYS: MatKey[] = ["wallExt", "wallTile", "glass", "trim", "shutter", "fan", "wall", "upper", "upperGlass"];
 export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "contact", "grass", "asphalt", "concrete", "yellow", "paint", "tvScreen", "led", "soil"]);

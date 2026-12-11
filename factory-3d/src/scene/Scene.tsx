@@ -8,7 +8,7 @@ import { variantOf } from "./bevel";
 import { Batches } from "./builder";
 import { buildStatic, garmentGeometry, hangerGeometry, hangerLoops, hasCloth, laneClothColor, laneSpeed } from "./world";
 import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTexture } from "./materials";
-import { AISLES, ANNEX, BUILDING, edges, KIND_COLORS, LANES, PARAPET_H, ZONES } from "./layout";
+import { AISLES, ANNEX, BUILDING, edges, FLOOR2_Y, KIND_COLORS, LANES, PARAPET_H, ZONES } from "./layout";
 import { RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { droneAt } from "./timeline";
 import { Fleet } from "./FleetView";
@@ -24,17 +24,19 @@ const _dir = new THREE.Vector3();
 const _focus = new THREE.Vector3();
 const _ls = new THREE.Matrix4();
 const _lsInv = new THREE.Matrix4();
-function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number, maxHalf = 62) {
+function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number, maxHalf = 62, floorY = 0) {
   const camera = useThree((s) => s.camera);
   useFrame(() => {
     const l = light.current;
     if (!l) return;
     camera.getWorldDirection(_dir);
-    const h = Math.max(camera.position.y, 0.5);
+    // focus on the floor the camera looks at (XN2 is on floor 2 in the diorama)
+    const fy = camera.position.y > floorY + 0.5 ? floorY : 0;
+    const h = Math.max(camera.position.y - fy, 0.5);
     // look-at point on the floor (or a point ahead when looking level / up)
     const t = _dir.y < -0.05 ? Math.min(h / -_dir.y, 120) : 30;
     _focus.copy(camera.position).addScaledVector(_dir, t * 0.6);
-    _focus.y = 0;
+    _focus.y = fy;
     const dist = camera.position.distanceTo(_focus);
     const half = THREE.MathUtils.clamp(dist * 1.6 + 6, 14, maxHalf);
     // snap the focus to the texel grid of the light's view
@@ -112,7 +114,7 @@ function Atmosphere({ shadowSize, diorama }: { shadowSize: number; diorama: bool
   }, []);
   const sun = SUN_DIR.clone().multiplyScalar(160);
   const light = useRef<THREE.DirectionalLight>(null);
-  useShadowFit(light, shadowSize, diorama ? 96 : 62);
+  useShadowFit(light, shadowSize, diorama ? 96 : 62, diorama ? FLOOR2_Y : 0);
   return (
     <>
       {!diorama && <primitive object={sky} />}
@@ -176,7 +178,7 @@ function Floors() {
 
 /** Sign on the south wall — fades together with the perimeter walls (see applyRoofOpacity). */
 const signMat = new THREE.MeshStandardMaterial({ emissive: "#ffffff", emissiveIntensity: 0.25, roughness: 0.5, transparent: true });
-function FacadeSign() {
+function FacadeSign({ diorama = false }: { diorama?: boolean }) {
   useMemo(() => {
     const tex = signTexture("XÍ NGHIỆP 2", "Chuyền treo · May bệt");
     signMat.map = tex;
@@ -185,7 +187,7 @@ function FacadeSign() {
   }, []);
   const z = edges(BUILDING).z1 + 0.2;
   return (
-    <mesh position={[4, PARAPET_H - 1.0, z]} material={signMat}>
+    <mesh position={[4, diorama ? 4.12 : PARAPET_H - 1.0, z]} material={signMat} scale={diorama ? 0.7 : 1}>
       <planeGeometry args={[14.5, 2.0]} />
     </mesh>
   );
@@ -415,16 +417,21 @@ export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high",
   return (
     <>
       <Atmosphere shadowSize={shadowSize} diorama={diorama} />
-      <Floors />
-      <Batches builder={b} />
-      <FacadeSign />
-      {t !== undefined && <Hangers t={t} />}
-      {t !== undefined && diorama && <Fleet t={t} />}
-      <Overlays opacity={overlay} onTop={fx !== "off"} />
+      {b.site && <Batches builder={b.site} />}
+      {/* the hall (XN2 = floor 2 of the building in the diorama) */}
+      <group position-y={diorama ? FLOOR2_Y : 0}>
+        <Floors />
+        <Batches builder={b} />
+        <FacadeSign diorama={diorama} />
+        {t !== undefined && <Hangers t={t} />}
+        {t !== undefined && diorama && <Fleet t={t} ground={false} />}
+        <Overlays opacity={overlay} onTop={fx !== "off"} />
+        {fx !== "off" && <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />}
+      </group>
+      {t !== undefined && diorama && <Fleet t={t} ground />}
       {fx !== "off" && (
         <>
-          <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />
-          <DepthHaze diorama={diorama} />
+          <DepthHaze diorama={diorama} floorY={diorama ? FLOOR2_Y : 0} />
           {/*POST*/}<PostFX quality={fx} ao={ao} tiltShift={tiltShift} />
         </>
       )}

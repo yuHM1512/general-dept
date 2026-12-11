@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Builder, type Shape, type V3 } from "../builder";
-import { HUMANS, type HumanPart } from "../assets/people";
+import { HUMANS, type HumanPart, type HumanVariant } from "../assets/people";
 import type { MatKey } from "../materials";
 
 type Rnd = () => number;
@@ -35,9 +35,9 @@ class Frame {
     return [this.x + this.F.x * f + this.R.x * s, this.y0 + y, this.z + this.F.z * f + this.R.z * s];
   }
   /** Primitive in local coords; size = [depth(f), height, width(s)]; pitch leans top forward. */
-  put(shape: Shape, mat: MatKey, f: number, y: number, s: number, size: V3, pitch = 0, c?: string) {
+  put(shape: Shape, mat: MatKey, f: number, y: number, s: number, size: V3, pitch = 0, c?: string, tag?: string) {
     const q = this.yawQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -pitch));
-    this.b.addQ(shape, mat, this.p(f, y, s), size, q, c);
+    this.b.addQ(shape, mat, this.p(f, y, s), size, q, c, tag);
   }
   /** Contact shadow in local coords (depth along f, width along s). */
   shadow(f: number, s: number, df: number, ds: number) {
@@ -93,10 +93,14 @@ const STANDING = HUMANS.filter((h) => h.kind === "standing");
 function human(fr: Frame, kind: "seated" | "standing", sc: number, lk: Look, x: number, z: number) {
   const pool = kind === "seated" ? SEATED : STANDING;
   if (!pool.length) return false;
-  const h = pool[Math.floor(hash2(x * 1.7, z * 2.3) * 977) % pool.length];
+  humanParts(fr, pool[Math.floor(hash2(x * 1.7, z * 2.3) * 977) % pool.length], sc, lk);
+  return true;
+}
+
+function humanParts(fr: Frame, h: HumanVariant, sc: number, lk: Look, tag?: string) {
   for (const part of Object.keys(h.parts) as HumanPart[]) {
     const c = part === "skin" ? lk.skin : part === "shirt" ? lk.shirt : part === "pants" ? lk.pants : part === "shoes" ? "#2a2d33" : undefined;
-    fr.put(`hum:${h.name}:${part}`, PART_MAT[part], 0, 0, 0, [sc, sc, sc], 0, c);
+    fr.put(`hum:${h.name}:${part}`, PART_MAT[part], 0, 0, 0, [sc, sc, sc], 0, c, tag);
   }
   // skull axis in the local f/y plane -> cap + mask follow the head tilt
   const [hf, hy] = [h.head[0] * sc, h.head[1] * sc];
@@ -107,26 +111,24 @@ function human(fr: Frame, kind: "seated" | "standing", sc: number, lk: Look, x: 
   // bouffant cap: crown sits just inside the cap's top, brim around the hairline
   const capH = 0.175 * sc; // gathered cap covers the hair down to the ears
   const [cf, cy] = at(skull + 0.018 - capH / 2, -0.028);
-  fr.put("sph", lk.cap, cf, cy, 0, [0.235 * sc, capH, 0.215 * sc], pitch);
+  fr.put("sph", lk.cap, cf, cy, 0, [0.235 * sc, capH, 0.215 * sc], pitch, undefined, tag);
   const [mf, my] = at(skull * 0.28, 0.085 * sc);
-  fr.put("sph", "mask", mf, my, 0, [0.07 * sc, 0.1 * sc, 0.135 * sc], pitch);
+  fr.put("sph", "mask", mf, my, 0, [0.07 * sc, 0.1 * sc, 0.135 * sc], pitch, undefined, tag);
+}
+
+/**
+ * One key pose of an animated worker (simulation flip-book): MakeHuman variant `name` at (x, y, z)
+ * facing `yaw`, parts tagged with `tag` so only the current pose is shown.
+ */
+export function posedHuman(b: Builder, name: string, x: number, y: number, z: number, yaw: number, lk: Look, tag?: string, sc = 1) {
+  const h = HUMANS.find((v) => v.name === name);
+  if (!h) return false;
+  const fr = new Frame(b, x, z, yaw);
+  fr.y0 = y;
+  humanParts(fr, h, sc, lk, tag);
   return true;
 }
-
-/** Vehicle driver (forklift): seated MakeHuman model on a seat at height `y`, facing (fx, fz). */
-export function driver(b: Builder, x: number, y: number, z: number, rnd: Rnd, fx = 1, fz = 0) {
-  const fr = Frame.facing(b, x, z, fx, fz);
-  fr.y0 = y - 0.45; // seated models sit on a 0.45 m stool
-  human(fr, "seated", 1, look(rnd), x + 3.1, z + 7.7);
-}
-
-/** Walking worker for the simulation (MakeHuman standing model, no contact decal). */
-export function walker(b: Builder, rnd: Rnd, variant = 0) {
-  const fr = new Frame(b, 0, 0, 0);
-  const lk = look(rnd);
-  lk.shirt = ["#ffffff", "#e3ecf7", "#ffffff", "#5a6272"][variant % 4];
-  human(fr, "standing", 0.97 + (variant % 3) * 0.03, lk, variant * 1.37, variant * 0.71);
-}
+export { look as workerLook, type Look };
 
 export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 0) {
   const fr = Frame.facing(b, x, z, fx, fz);
@@ -149,6 +151,8 @@ export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 
     // sequence (and therefore the rest of the layout) stays identical to the web version
     b.people.push({ kind: "seated", x, z, yaw: fr.yaw, sc, lean, skin: lk.skin, shirt: lk.shirt, pants: lk.pants, cap: lk.cap });
     fr.b = new Builder();
+  } else if (b.skipBody) {
+    fr.b = new Builder(); // animated operator (simulation) sits on this stool
   } else if (b.realPeople && human(fr, "seated", sc, lk, x, z)) {
     fr.b = new Builder(); // primitive body below only keeps the random sequence identical
   }

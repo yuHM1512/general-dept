@@ -1,34 +1,37 @@
-// Mô phỏng dòng chảy sản xuất liên tục (deterministic theo thời gian t — dùng chung cho viewer và video):
-// xe tải giao BTP/phụ liệu → xe nâng đưa vào kho → xe đẩy BTP từ Phối hàng ra đầu chuyền → (chuyền treo)
-// → xe đẩy thành phẩm từ Hoàn thành sang Đóng thùng → băng tải + dò kim → xe nâng ra Cửa số 2 → container.
-// Every agent is a rigid "assembly" of builder primitives (modelled facing +x at the origin)
-// moved by a pure function of t, so renders are frame-exact and the camera can follow any agent.
+// Mô phỏng dòng chảy sản xuất liên tục (deterministic theo thời gian t — dùng chung cho viewer và video).
+// Mọi vận chuyển trong xưởng đều đẩy tay (không có xe lái):
+//   thang hàng → cửa chính (Cửa số 3) → xe đẩy BTP (thùng tôn) vào Phối hàng
+//   → xe đẩy chia BTP từ Phối hàng ra đầu chuyền → chuyền treo: công nhân bấm nút gọi móc, lấy BTP xuống may,
+//     treo lại, bấm nút trả móc → xe đẩy thành phẩm từ Hoàn thành sang Đóng thùng → đóng thùng thủ công
+//   → xe đẩy thùng ra Cửa số 2 → thang hàng xuống kho thành phẩm (tầng 1). Xuất container: ngoài phạm vi XN2.
+// Every agent is a rigid "assembly" of builder primitives (modelled facing +x at the origin) moved by a pure
+// function of t, so renders are frame-exact and the camera can follow any agent. Animated people are
+// flip-books: an assembly holds several tagged key poses and the pose function picks which are shown.
 import * as THREE from "three";
-import { Builder, type Shape } from "./builder";
+import { Builder, rng, type Shape } from "./builder";
 import type { MatKey } from "./materials";
-import {
-  DOCK_IN_X,
-  DOCK_OUT_X,
-  edges,
-  LANES,
-  NORTH_ROAD,
-  SITE,
-  SOUTH_ROAD,
-  WEST_ROAD,
-  X,
-  Z,
-  ZONES,
-} from "./layout";
-import { packConveyor } from "./kit/lines";
-import { driver, walker } from "./kit/people";
+import { BUILDING, edges, LANES, LIFT_GOODS, LIFT_MAIN, RAIL_GAP, SITE, SOUTH_ROAD, ZONES } from "./layout";
+import { callStations, packPallets, packSlots, RAIL_Y } from "./kit/lines";
+import { posedHuman, workerLook } from "./kit/people";
 import { car } from "./kit/site";
-import { rng } from "./builder";
+import { laneClothColor } from "./world";
 
 // ------------------------------------------------------------------------------------------------
 // Paths
 
 type P2 = [number, number];
-export type Pose = { x: number; z: number; yaw: number; y?: number; load?: boolean; hidden?: boolean; walk?: number };
+export type Pose = {
+  x: number;
+  z: number;
+  yaw: number;
+  y?: number;
+  load?: boolean;
+  hidden?: boolean;
+  /** Distance walked on the current leg (walking bob + stride flip-book). */
+  walk?: number;
+  /** Tags of the key-pose parts to show (untagged parts are always shown). */
+  show?: string[];
+};
 
 /** Polyline with rounded corners, parametrised by arc length. */
 export class Path {
@@ -108,7 +111,18 @@ function legTime(L: number, v: number, acc: number) {
   return 2 * ta + (L - acc * ta * ta) / vm;
 }
 
-type ShuttleOpts = { speed: number; acc?: number; waitA?: number; waitB?: number; phase?: number; loadOut?: boolean; loadBack?: boolean };
+type ShuttleOpts = {
+  speed: number;
+  acc?: number;
+  waitA?: number;
+  waitB?: number;
+  phase?: number;
+  loadOut?: boolean;
+  loadBack?: boolean;
+  /** Keep-right offset (m) while travelling, faded in/out over `keepRamp` m at both ends. */
+  keep?: number;
+  keepRamp?: number;
+};
 /**
  * Back-and-forth along a path: wait at A, go to B, wait at B, return. `loadOut`: carrying a load A→B.
  * Turns around (smoothly) during the waits.
@@ -119,6 +133,13 @@ function shuttle(path: Path, o: ShuttleOpts) {
   const wb = o.waitB ?? 3;
   const leg = legTime(path.length, o.speed, acc);
   const period = 2 * leg + wa + wb;
+  const keep = o.keep ?? 0;
+  const ramp = o.keepRamp ?? 2.5;
+  const side = (p: Pose, s: number): Pose => {
+    if (!keep) return p;
+    const k = keep * smooth(THREE.MathUtils.clamp(Math.min(s, path.length - s) / ramp, 0, 1));
+    return { ...p, x: p.x + Math.sin(p.yaw) * k, z: p.z + Math.cos(p.yaw) * k };
+  };
   const fn = (t: number): Pose => {
     let u = mod(t + (o.phase ?? 0), period);
     const turn = (from: number, to: number, w: number, tt: number) => lerpAngle(from, to, smooth(THREE.MathUtils.clamp(tt / Math.min(1.6, w), 0, 1)));
@@ -129,7 +150,7 @@ function shuttle(path: Path, o: ShuttleOpts) {
     u -= wa;
     if (u < leg) {
       const s = trap(path.length, o.speed, acc, u);
-      return { ...path.at(s), load: o.loadOut, walk: s };
+      return { ...side(path.at(s), s), load: o.loadOut, walk: s };
     }
     u -= leg;
     if (u < wb) {
@@ -138,29 +159,16 @@ function shuttle(path: Path, o: ShuttleOpts) {
     }
     u -= wb;
     const s = trap(path.length, o.speed, acc, u);
-    return { ...path.at(path.length - s, true), load: o.loadBack, walk: s };
+    return { ...side(path.at(path.length - s, true), s), load: o.loadBack, walk: s };
   };
   return { fn, period };
 }
 
-/** Piecewise eased motion through (t, s) keys inside a repeating cycle; hidden outside [first, last]. */
-function scheduled(path: Path, keys: [number, number][], period: number) {
-  return (t: number): Pose => {
-    const u = mod(t, period);
-    if (u < keys[0][0] || u > keys[keys.length - 1][0]) return { ...path.at(0), hidden: true };
-    let i = 1;
-    while (i < keys.length - 1 && keys[i][0] < u) i++;
-    const [t0, s0] = keys[i - 1];
-    const [t1, s1] = keys[i];
-    const k = smooth(THREE.MathUtils.clamp((u - t0) / Math.max(1e-6, t1 - t0), 0, 1));
-    return path.at(s0 + (s1 - s0) * k);
-  };
-}
 
 // ------------------------------------------------------------------------------------------------
 // Assemblies
 
-export type AsmItem = { shape: Shape; mat: MatKey; m: THREE.Matrix4; c?: string; load: boolean };
+export type AsmItem = { shape: Shape; mat: MatKey; m: THREE.Matrix4; c?: string; load: boolean; tag?: string };
 export type Assembly = { items: AsmItem[]; clip: boolean };
 
 function collect(b: Builder, load: boolean, out: AsmItem[]) {
@@ -169,7 +177,7 @@ function collect(b: Builder, load: boolean, out: AsmItem[]) {
   for (const g of b.groups.values())
     for (const it of g.items) {
       q.setFromEuler(e.set(...(it.r ?? [0, 0, 0])));
-      out.push({ shape: g.shape, mat: g.mat, m: new THREE.Matrix4().compose(new THREE.Vector3(...it.p), q, new THREE.Vector3(...it.s)), c: it.c, load });
+      out.push({ shape: g.shape, mat: g.mat, m: new THREE.Matrix4().compose(new THREE.Vector3(...it.p), q, new THREE.Vector3(...it.s)), c: it.c, load, tag: it.tag });
     }
 }
 function assemble(base: (b: Builder) => void, load?: (b: Builder) => void, clip = false, baseYaw = 0): Assembly {
@@ -190,26 +198,7 @@ function assemble(base: (b: Builder) => void, load?: (b: Builder) => void, clip 
 
 const wheel = (b: Builder, x: number, z: number, r: number, w: number) => b.cylZ("tire", x, r, z, r, w);
 
-/** Xe tải thùng kín giao BTP / phụ liệu (≈ 7.6 m), origin = centre of the cargo box. */
-function boxTruck(b: Builder) {
-  b.shadow(0.3, 0, 8.4, 2.9);
-  b.box("machineDark", 0.3, 0.75, 0, 7.4, 0.25, 1.6);
-  for (const x of [-1.9, -0.9]) for (const s of [-1, 1]) wheel(b, x, s * 0.95, 0.48, 0.42);
-  for (const s of [-1, 1]) wheel(b, 3.0, s * 1.0, 0.48, 0.32);
-  b.box("vehicle", -0.75, 2.2, 0, 5.3, 2.4, 2.4, "#f4f4f2");
-  b.box("tint", -0.75, 1.45, 1.21, 5.3, 0.32, 0.02, "#1f4f9c");
-  b.box("tint", -0.75, 1.45, -1.21, 5.3, 0.32, 0.02, "#1f4f9c");
-  b.box("tint", -0.75, 1.82, 1.21, 5.3, 0.08, 0.02, "#d22b2b");
-  b.box("tint", -0.75, 1.82, -1.21, 5.3, 0.08, 0.02, "#d22b2b");
-  b.box("vehicle", 2.95, 1.9, 0, 1.9, 1.9, 2.3, "#2f5fa8");
-  b.box("vehicle", 3.65, 1.25, 0, 0.6, 0.7, 2.35, "#2f5fa8");
-  b.box("carGlass", 3.92, 2.25, 0, 0.04, 0.8, 2.1);
-  for (const s of [-1, 1]) b.box("carGlass", 3.1, 2.3, s * 1.16, 1.0, 0.7, 0.03);
-  for (const s of [-1, 1]) b.box("led", 3.97, 1.1, s * 0.85, 0.02, 0.16, 0.3);
-  b.box("machineDark", 3.98, 0.75, 0, 0.1, 0.22, 2.3);
-}
-
-/** Xe container 40' (≈ 16.5 m), origin = centre of the container. */
+/** Xe container 40' (≈ 16.5 m) đỗ trước toà nhà — xuất hàng từ kho thành phẩm (ngoài phạm vi XN2). */
 function containerTruck(b: Builder) {
   b.shadow(1.6, 0, 17.4, 3.0);
   b.box("machineDark", 1.0, 1.0, 0, 15.6, 0.25, 1.4);
@@ -228,87 +217,123 @@ function containerTruck(b: Builder) {
   for (const s of [-1, 1]) b.box("led", 8.16, 1.2, s * 0.9, 0.02, 0.18, 0.3);
 }
 
-/** Xe nâng (forklift) with driver; `load` = pallet of cartons on the forks. Origin = body centre. */
-function forklift(b: Builder, rnd: () => number) {
-  b.shadow(0.3, 0, 2.9, 1.6);
+const SHIRTS = ["#ffffff", "#e3ecf7", "#ffffff", "#5a6272", "#dfe9e1", "#f2e8dc"];
+
+/** Worker pushing or walking: stride key poses tagged a / b, standing pose tagged st. */
+function pusher(b: Builder, rnd: () => number, variant: number, push: boolean) {
+  const lk = workerLook(rnd);
+  lk.shirt = SHIRTS[variant % SHIRTS.length];
+  const sc = 0.97 + (variant % 3) * 0.03;
+  posedHuman(b, push ? "anim_push_a" : "anim_walk_a", 0, 0, 0, 0, lk, "a", sc);
+  posedHuman(b, push ? "anim_push_b" : "anim_walk_b", 0, 0, 0, 0, lk, "b", sc);
+  posedHuman(b, variant % 2 ? "standing_b" : "standing_a", 0, 0, 0, 0, lk, "st", sc);
+}
+const STRIDE = 0.62;
+/** Stride flip-book: which key pose to show for a pose returned by `shuttle`. */
+const strideShow = (p: Pose): Pose => ({ ...p, show: [p.walk === undefined ? "st" : Math.floor(p.walk / STRIDE) % 2 ? "b" : "a"] });
+
+/** Xe đẩy BTP: thùng tôn mạ kẽm hở nắp, tay đẩy cao, 4 bánh cao su (ảnh thực tế). Pusher at origin. */
+const TUB = { x: 1.02, w: 1.05, d: 0.62, h: 0.55, y: 0.3 };
+function tubTrolley(b: Builder, rnd: () => number, variant: number) {
+  const { x, w, d, h, y } = TUB;
+  b.shadow(x, 0, w + 0.35, d + 0.3);
+  // tub: floor + 4 walls (open top), rolled rim
+  b.box("steel", x, y, 0, w, 0.03, d);
   for (const s of [-1, 1]) {
-    wheel(b, 0.55, s * 0.52, 0.27, 0.22);
-    wheel(b, -0.75, s * 0.5, 0.22, 0.18);
+    b.box("steel", x, y + h / 2, (s * d) / 2, w, h, 0.025);
+    b.box("steel", x + (s * w) / 2, y + h / 2, 0, 0.025, h, d);
+    b.box("alu", x, y + h, (s * d) / 2, w + 0.04, 0.03, 0.04);
+    b.box("alu", x + (s * w) / 2, y + h, 0, 0.04, 0.03, d + 0.04);
   }
-  b.box("tint", 0, 0.62, 0, 1.75, 0.6, 1.1, "#e8a317");
-  b.box("machineDark", -0.85, 0.75, 0, 0.35, 0.75, 1.08); // counterweight
-  b.box("tint", -0.15, 0.98, 0, 0.6, 0.12, 0.7, "#1c1d20"); // seat base
-  for (const sx of [-0.65, 0.45]) for (const s of [-1, 1]) b.box("steel", sx, 1.55, s * 0.5, 0.06, 1.3, 0.06);
-  b.box("steel", -0.1, 2.22, 0, 1.2, 0.05, 1.05);
-  for (const s of [-1, 1]) b.box("machineDark", 0.98, 1.2, s * 0.32, 0.1, 2.3, 0.1);
-  b.box("machineDark", 0.98, 2.3, 0, 0.1, 0.1, 0.74);
-  b.box("machineDark", 1.06, 0.5, 0, 0.08, 0.5, 0.9);
-  for (const s of [-1, 1]) b.box("steel", 1.62, 0.12, s * 0.3, 1.15, 0.05, 0.12);
-  b.sph("led", -0.62, 2.3, 0.45, 0.06, "#ffb020");
-  driver(b, -0.2, 1.04, 0, rnd, 1, 0);
+  b.box("machineDark", x, y - 0.05, 0, w - 0.1, 0.05, d - 0.1); // chassis
+  // tall push handle at the back
+  for (const s of [-1, 1]) b.box("alu", x - w / 2 - 0.06, y + 0.42, s * (d / 2 - 0.05), 0.03, 0.9, 0.03);
+  b.box("alu", x - w / 2 - 0.08, y + 0.87, 0, 0.035, 0.035, d - 0.04);
+  // 4 rubber wheels
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wheel(b, x + sx * (w / 2 - 0.12), sz * (d / 2 - 0.06), 0.11, 0.06);
+  pusher(b, rnd, variant, true);
 }
-function forkLoad(b: Builder) {
-  b.box("pallet", 1.62, 0.22, 0, 1.1, 0.14, 1.0);
-  for (let l = 0; l < 2; l++)
-    for (const sx of [-0.28, 0.28]) for (const sz of [-0.24, 0.24]) b.box("cardboard", 1.62 + sx, 0.5 + l * 0.42, sz, 0.54, 0.4, 0.46);
+const BUNDLE = ["#2b2c31", "#1f2d47", "#7d6a4f", "#3e4a3a", "#6f5f45", "#5a3d3d", "#8a9bb0", "#c9c2b3"];
+/** BTP: bó vải đã cắt (thân, tay, cổ…) xếp lớp trong thùng. */
+function tubLoad(b: Builder, variant: number) {
+  const { x, w, d, y, h } = TUB;
+  for (let i = 0; i < 4; i++) {
+    const c = BUNDLE[(variant * 3 + i) % BUNDLE.length];
+    const bx = x + (i % 2 ? 0.24 : -0.22);
+    const bz = i < 2 ? -0.13 : 0.14;
+    b.on("tint", bx, y + 0.03, bz, w / 2 - 0.08, h - 0.08 - (i % 3) * 0.04, d / 2 - 0.06, c);
+  }
+  b.box("tint", x - 0.3, y + h - 0.05, 0.1, 0.18, 0.005, 0.12, "#f4f1e8"); // phiếu bó
 }
 
-/** Xe đẩy BTP pushed by a worker (worker at origin, trolley ahead). */
-function trolleyBase(b: Builder, rnd: () => number, variant: number) {
-  const x = 0.95, w = 1.2, d = 0.62;
-  b.shadow(x, 0, w + 0.4, d + 0.4);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.on("steel", x + (sx * w) / 2, 0.12, (sz * d) / 2, 0.035, 0.95, 0.035);
-  for (const y of [0.25, 0.65, 1.05]) b.on("steel", x, y, 0, w, 0.025, d);
-  b.on("cabinet", x + w / 2, 0.15, 0, 0.025, 0.9, d);
-  b.box("steel", x - w / 2 - 0.05, 1.0, 0, 0.04, 0.04, d);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cyl("machineDark", x + (sx * w) / 2.3, 0, (sz * d) / 2.3, 0.055, 0.11);
-  walker(b, rnd, variant);
+/** Xe đẩy hàng sàn phẳng (chở thành phẩm / thùng carton). */
+const FLAT = { x: 1.0, w: 1.1, d: 0.66, y: 0.2 };
+function flatTrolley(b: Builder, rnd: () => number, variant: number) {
+  const { x, w, d, y } = FLAT;
+  b.shadow(x, 0, w + 0.35, d + 0.3);
+  b.box("cabinet", x, y, 0, w, 0.04, d, "#3d6fb3");
+  b.box("machineDark", x, y - 0.035, 0, w - 0.08, 0.03, d - 0.08);
+  for (const s of [-1, 1]) b.box("alu", x - w / 2 + 0.02, y + 0.45, s * (d / 2 - 0.04), 0.03, 0.9, 0.03);
+  b.box("alu", x - w / 2 + 0.02, y + 0.9, 0, 0.035, 0.035, d - 0.04);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) wheel(b, x + sx * (w / 2 - 0.1), sz * (d / 2 - 0.08), 0.075, 0.05);
+  pusher(b, rnd, variant, true);
 }
-const BUNDLE = ["#2b2c31", "#1f2d47", "#7d6a4f", "#3e4a3a", "#6f5f45", "#5a3d3d"];
-function trolleyLoad(b: Builder, variant: number, finished: boolean) {
-  const x = 0.95;
-  for (const [i, y] of [0.28, 0.68, 1.08].entries()) {
+function flatGarments(b: Builder, variant: number) {
+  const { x, y } = FLAT;
+  for (let i = 0; i < 6; i++) {
     const c = BUNDLE[(variant + i) % BUNDLE.length];
-    if (finished) for (const sx of [-0.33, 0, 0.33]) b.on("tint", x + sx, y, 0, 0.3, 0.12 + ((i + variant) % 3) * 0.04, 0.46, c);
-    else b.on("tint", x, y, 0, 1.05, 0.16 + ((i * 7 + variant) % 3) * 0.05, 0.52, c);
+    b.on("tint", x - 0.33 + (i % 3) * 0.33, y + 0.02 + Math.floor(i / 3) * 0.17, 0, 0.3, 0.15, 0.5, c);
   }
 }
-
-function carton(b: Builder) {
-  b.box("cardboard", 0, 0.2, 0, 0.55, 0.4, 0.45);
-  b.box("tint", 0, 0.401, 0, 0.56, 0.005, 0.07, "#c9b48a"); // tape
+function flatCartons(b: Builder) {
+  const { x, y } = FLAT;
+  for (let l = 0; l < 2; l++)
+    for (const sx of [-0.27, 0.27])
+      for (const sz of [-0.165, 0.165]) {
+        b.on("cardboard", x + sx, y + 0.02 + l * 0.36, sz, 0.5, 0.35, 0.32);
+        b.box("tint", x + sx, y + 0.375 + l * 0.36, sz, 0.51, 0.004, 0.06, "#c9b48a");
+      }
 }
 
 // ------------------------------------------------------------------------------------------------
 // Scenario
 
-export type Agent = { id: string; asm: Assembly; pose: (t: number) => Pose };
+export type Agent = { id: string; asm: Assembly; pose: (t: number) => Pose; ground?: boolean };
 
 const zone = (id: string) => ZONES.find((z) => z.id === id)!.r;
 const laneX = (id: string) => LANES.find((l) => l.id === id)!.r.x;
 
-/** Logistics cycle (s): container at Cửa số 2 for [18, 150], box truck at the BTP door for [40, 150]. */
+/** Common period (s) of the BTP distribution trolleys (equal periods → they never catch up on each other). */
 export const CYCLE = 170;
-const NEAR_LANE = NORTH_ROAD.z + 2; // eastbound lane, cargo side facing the hall
-const NB_LANE = WEST_ROAD.x + 2.2; // northbound lane of the west road
-const UPPER_AISLE = (Z(202) + Z(245)) / 2;
-const BOTTOM_AISLE = (Z(764) + Z(846)) / 2;
-const KHO_AISLE = (X(318) + X(372)) / 2;
+const UPPER_AISLE = -16.83;
+const KHO_AISLE = -31.86;
+const EAST_AISLE = 39.9;
 
-const FAR_LANE = NORTH_ROAD.z - 2; // second eastbound lane, used to pass a docked truck
-
-/** Box truck: west road → near lane → BTP door; leaves on the far lane (passes the docked container). */
-function inboundRoute() {
-  const head: P2[] = [[NB_LANE, SITE.z1 + 14], [NB_LANE, NEAR_LANE], [DOCK_IN_X + 0.75, NEAR_LANE]];
-  const path = new Path([...head, [DOCK_IN_X + 12, NEAR_LANE], [DOCK_IN_X + 22, FAR_LANE], [SITE.x1 + 22, FAR_LANE]], 7);
-  return { path, stop: new Path(head, 7).length };
+/**
+ * Trolley shuttle with a fixed period: the waits absorb the difference in path length, so trolleys sharing an
+ * aisle in the same direction keep their spacing forever.
+ */
+function fixedShuttle(path: Path, period: number, o: Omit<ShuttleOpts, "waitA" | "waitB"> & { split?: number }) {
+  const travel = 2 * legTime(path.length, o.speed, o.acc ?? 0.8);
+  const idle = Math.max(4, period - travel);
+  const split = o.split ?? 0.5;
+  return shuttle(path, { ...o, waitA: idle * split, waitB: idle * (1 - split) });
 }
-/** Container truck: far lane past the BTP door, pulls in to Cửa số 2, leaves east. */
-function outboundRoute() {
-  const stopX = DOCK_OUT_X - 1.1;
-  const head: P2[] = [[NB_LANE, SITE.z1 + 14], [NB_LANE, FAR_LANE], [stopX - 26, FAR_LANE], [stopX - 14, NEAR_LANE], [stopX, NEAR_LANE]];
-  const path = new Path([...head, [SITE.x1 + 22, NEAR_LANE]], 7);
-  return { path, stop: new Path(head, 7).length };
+
+/**
+ * Xe chia BTP (3 xe, chu kỳ chung CYCLE). Phases + wait splits are tuned offline (out/tune.ts) so no trolley
+ * passes another one parked at a line head or at Phối hàng.
+ */
+export const DIST_TUNE = { phase: [0, 80, 0], split: [0.25, 0.5, 0.25] };
+const DIST_LANES = ["c1a", "c1c", "c2a"] as const;
+export function distribution(tune: { phase: number[]; split: number[] }) {
+  return DIST_LANES.map((lane, i) => {
+    const z0 = edges(zone("phoihang")).z0 - 1.0 - i * 2.2;
+    const hx = laneX(lane) - 1.5;
+    // park at the lane head on the lane side of the aisle
+    const path = new Path([[KHO_AISLE, z0], [KHO_AISLE, UPPER_AISLE], [hx - 2.8, UPPER_AISLE], [hx - 1.0, UPPER_AISLE + 1.28], [hx, UPPER_AISLE + 1.28]], 1.0);
+    return fixedShuttle(path, CYCLE, { speed: 1.05, acc: 0.5, loadOut: true, keep: 0.62, keepRamp: 2.5, phase: tune.phase[i], split: tune.split[i] }).fn;
+  });
 }
 
 let cached: Agent[] | null = null;
@@ -316,110 +341,152 @@ export function agents(): Agent[] {
   if (cached) return cached;
   const rnd = rng(77);
   const list: Agent[] = [];
-
-  // --- trucks ---------------------------------------------------------------------------------
-  {
-    const { path, stop } = outboundRoute();
-    list.push({
-      id: "container",
-      asm: assemble(containerTruck, undefined, true),
-      pose: scheduled(path, [[0, 0], [18, stop], [150, stop], [167, path.length]], CYCLE),
-    });
-  }
-  {
-    const { path, stop } = inboundRoute();
-    list.push({
-      id: "truck",
-      asm: assemble(boxTruck, undefined, true),
-      pose: scheduled(path, [[20, 0], [40, stop], [150, stop], [169, path.length]], CYCLE),
-    });
-  }
-
-  // --- forklifts: shuttle only while their truck is docked (whole round trips) -----------------
-  const dockedShuttle = (path: Path, o: ShuttleOpts, from: number, to: number) => {
-    const s = shuttle(path, o);
-    const n = Math.max(1, Math.floor((to - from) / s.period));
-    const parked = s.fn(0);
-    return (t: number): Pose => {
-      const u = mod(t, CYCLE) - from;
-      if (u < 0 || u > n * s.period) return parked;
-      return s.fn(u);
-    };
+  const trolley = (id: string, path: Path, o: ShuttleOpts | { period: number; o: Parameters<typeof fixedShuttle>[2] }, base: (b: Builder) => void, load: (b: Builder) => void) => {
+    const s = "period" in o ? fixedShuttle(path, o.period, o.o) : shuttle(path, o);
+    list.push({ id, asm: assemble(base, load), pose: (t) => strideShow(s.fn(t)) });
   };
+
+  // --- 1. BTP vào xưởng: thang hàng → cửa chính → Phối hàng (2 xe thùng tôn, mỗi xe một làn riêng) ----
   {
-    // BTP / phụ liệu: truck → door → kho aisle (drop at Máy dự phòng / Phụ liệu)
-    const path = new Path([[-31.0, 5.0], [-31.0, -14], [DOCK_IN_X, -19], [DOCK_IN_X, NEAR_LANE + 3.75]], 2.2);
-    list.push({
-      id: "forkIn",
-      asm: assemble((b) => forklift(b, rnd), forkLoad),
-      pose: dockedShuttle(path, { speed: 2.4, acc: 1.0, waitA: 3.5, waitB: 4.5, loadBack: true }, 43, 148),
-    });
+    const zl = edges(BUILDING).z1;
+    const start = LIFT_MAIN.z1 - 2.0; // in front of the lift doors
+    const phx = edges(zone("phoihang")).x1 + 2.7;
+    const routes: [number, number][] = [
+      [LIFT_MAIN.x - 1.45, zl - 1.15], // left lift → lane by the wall
+      [LIFT_MAIN.x + 1.45, zl - 3.25], // right lift → inner lane
+    ];
+    for (const [i, [x, z]] of routes.entries()) {
+      const path = new Path([[x, start], [x, z], [phx, z]], 1.2);
+      trolley(`btp_in${i}`, path, { speed: 0.95, acc: 0.5, waitA: 14, waitB: 16, loadOut: true, phase: i * 47 }, (b) => tubTrolley(b, rnd, i), (b) => tubLoad(b, i));
+    }
   }
+
+  // --- 2. Chia BTP: Phối hàng → đầu chuyền (lối kho rồi lối đi trên), giữ làn phải, chu kỳ chung ---------
+  for (const [i, fn] of distribution(DIST_TUNE).entries())
+    list.push({ id: `btp${i}`, asm: assemble((b) => tubTrolley(b, rnd, 2 + i), (b) => tubLoad(b, 2 + i)), pose: (t) => strideShow(fn(t)) });
+
+  // --- 3. Thành phẩm: Hoàn thành → Đóng thùng (xe sàn phẳng, mỗi xe một làn ở lối đi dưới) -------------
   {
-    // thành phẩm: outfeed pallet (Đóng thùng) → Cửa số 2 → container
-    const c = packConveyor(zone("dongthung"));
-    const path = new Path([[c.x, c.zb - 2.2], [DOCK_OUT_X, -12], [DOCK_OUT_X, -19], [DOCK_OUT_X, NEAR_LANE + 3.75]], 2.5);
-    list.push({
-      id: "forkOut",
-      asm: assemble((b) => forklift(b, rnd), forkLoad),
-      pose: dockedShuttle(path, { speed: 2.4, acc: 1.0, waitA: 4.5, waitB: 3.5, loadOut: true }, 21, 148),
-    });
+    const routes: [string, number, number, number][] = [
+      ["ht_c1c", edges(BUILDING).z1 - 1.1, 38.7, 0.3], // lane by the wall, ends north of Hút chỉ
+      ["ht_t28", edges(BUILDING).z1 - 3.0, 36.4, 2.0],
+    ];
+    for (const [i, [from, zl, xe, gap]] of routes.entries()) {
+      const r = zone(from);
+      const path = new Path([[r.x, edges(r).z1 + 0.7], [r.x, zl], [xe, zl], [xe, edges(zone("dongthung")).z1 + gap]], 1.2);
+      trolley(`fg${i}`, path, { speed: 1.0, acc: 0.5, waitA: 12, waitB: 9, loadOut: true, phase: 23 + i * 41 }, (b) => flatTrolley(b, rnd, 4 + i), (b) => flatGarments(b, i));
+    }
   }
 
-  // --- xe đẩy BTP: Phối hàng → đầu chuyền ------------------------------------------------------
-  const btpStart: P2 = [KHO_AISLE - 0.85, edges(zone("phoihang")).z0 + 2.2];
-  for (const [i, lane] of (["c1a", "c1c", "c2a"] as const).entries()) {
-    const path = new Path([btpStart, [KHO_AISLE - 0.85, UPPER_AISLE], [laneX(lane) - 1.4, UPPER_AISLE]], 1.2);
-    const s = shuttle(path, { speed: 1.0, acc: 0.6, waitA: 9, waitB: 8, loadOut: true, phase: i * 61 });
-    list.push({ id: `btp${i}`, asm: assemble((b) => trolleyBase(b, rnd, i), (b) => trolleyLoad(b, i, false)), pose: s.fn });
+  // --- 4. Thùng thành phẩm: pallet Đóng thùng → Cửa số 2 → thang hàng xuống kho thành phẩm ---------------
+  {
+    const p = packPallets(zone("dongthung"))[0];
+    const path = new Path([[EAST_AISLE, p.z + 0.7], [EAST_AISLE, -17.2], [LIFT_GOODS.x, -19.6], [LIFT_GOODS.x, LIFT_GOODS.z0 + 2.0]], 1.6);
+    trolley("carton_out", path, { speed: 1.0, acc: 0.5, waitA: 14, waitB: 10, loadOut: true, keep: 0.45, keepRamp: 2.5, phase: 9 }, (b) => flatTrolley(b, rnd, 1), flatCartons);
   }
 
-  // --- xe đẩy thành phẩm: Hoàn thành → Đóng thùng ---------------------------------------------
-  const pack = zone("dongthung");
-  for (const [i, from] of (["ht_c1c", "ht_t28"] as const).entries()) {
-    const r = zone(from);
-    const x = r.x;
-    const z1 = edges(r).z1;
-    const path = new Path(
-      [[x, z1 + 0.9], [x + 1.6, BOTTOM_AISLE + 0.5], [edges(pack).x0 - 1.9, BOTTOM_AISLE + 0.5], [edges(pack).x0 - 1.9, pack.z + 0.4]],
-      1.4,
-    );
-    const s = shuttle(path, { speed: 1.0, acc: 0.6, waitA: 10, waitB: 7, loadOut: true, phase: 23 + i * 47 });
-    list.push({ id: `fg${i}`, asm: assemble((b) => trolleyBase(b, rnd, 3 + i), (b) => trolleyLoad(b, 2 + i, true)), pose: s.fn });
-  }
-
-  // --- people walking the aisles (tổ trưởng, QC, kỹ thuật) -------------------------------------
+  // --- 5. Tổ trưởng / QC / kỹ thuật đi dọc các lối đi giữa chuyền -------------------------------------
   const walks: [P2[], number, number][] = [
-    [[[-27, BOTTOM_AISLE - 0.9], [34, BOTTOM_AISLE - 0.9]], 1.05, 0],
-    [[[-26, UPPER_AISLE + 0.75], [32, UPPER_AISLE + 0.75]], 1.0, 17],
-    [[[(X(880) + X(980)) / 2, -13.5], [(X(880) + X(980)) / 2, 14]], 0.95, 5],
-    [[[(X(438) + X(537)) / 2 + 0.4, 13.5], [(X(438) + X(537)) / 2 + 0.4, -13]], 1.0, 31],
-    [[[(X(1053) + X(1121)) / 2, -13.5], [(X(1053) + X(1121)) / 2, 13.5]], 0.9, 44],
+    [[[-23.0, -13.6], [-23.0, 13.6]], 1.0, 5],
+    [[[3.6, 13.4], [3.6, -13.4]], 0.95, 31],
+    [[[12.66, -13.5], [12.66, 13.5]], 0.9, 44],
   ];
   for (const [i, [pts, v, ph]] of walks.entries()) {
-    const s = shuttle(new Path(pts), { speed: v, acc: 1.5, waitA: 4 + (i % 3) * 3, waitB: 5, phase: ph });
-    list.push({ id: `walk${i}`, asm: assemble((b) => walker(b, rnd, i + 6)), pose: s.fn });
+    const s = shuttle(new Path(pts), { speed: v, acc: 1.2, waitA: 5 + i * 2, waitB: 6, phase: ph });
+    list.push({ id: `walk${i}`, asm: assemble((b) => pusher(b, rnd, i + 2, false)), pose: (t) => strideShow(s.fn(t)) });
   }
 
-  // --- cartons on the packing conveyor --------------------------------------------------------
-  {
-    const c = packConveyor(pack);
-    const len = c.za - c.zb;
-    const v = 0.22;
-    const per = len / v;
-    const asm = assemble(carton);
-    for (let k = 0; k < 6; k++)
-      list.push({
-        id: `carton${k}`,
-        asm,
-        pose: (t) => {
-          const u = mod(t + (k * per) / 6, per);
-          return { x: c.x, z: c.za - u * v, y: c.y, yaw: Math.PI / 2 };
+  // --- 6. Chuyền treo: bấm nút gọi móc → móc vào trạm → lấy BTP xuống may → treo lại → bấm nút trả móc ----
+  for (const st of callStations()) {
+    const per = 44;
+    const ph = st.k * 9.7;
+    const u = (t: number) => mod(t + ph, per);
+    const yaw = st.s > 0 ? Math.PI : 0; // operator faces the rail
+    const ox = st.cx + st.s * 2.42;
+    const reach = (v: number) => (v >= 0 && v < 2.5) || (v >= 6.5 && v < 8.5) || (v >= 30 && v < 34);
+    const lk = workerLook(rnd);
+    list.push({
+      id: `op${st.k}`,
+      asm: assemble((b) => {
+        posedHuman(b, "seated_a", 0, 0, 0, 0, lk, "sit", 0.98);
+        posedHuman(b, "anim_reach", 0, 0, 0, 0, lk, "reach", 0.98);
+      }),
+      pose: (t) => ({ x: ox, z: st.z, yaw, show: [reach(u(t)) ? "reach" : "sit"] }),
+    });
+    // pendant light: amber = calling, green = sending
+    const lx = st.cx + st.s * 1.9;
+    const lz = st.z - st.s * 0.12 + 0.04;
+    list.push({
+      id: `lamp${st.k}`,
+      asm: assemble((b) => {
+        b.sph("led", 0, 0, 0, 0.025, "#ffb020", 1, "call");
+        b.sph("led", 0, 0, 0, 0.025, "#39e46b", 1, "send");
+      }),
+      pose: (t) => {
+        const v = u(t);
+        const show = v < 6.5 ? ["call"] : v >= 32.5 && v < 38 ? ["send"] : [];
+        return { x: lx, z: lz, y: 1.68, yaw: 0, show, hidden: !show.length };
+      },
+    });
+    // hanger leaving the loop along the branch rail
+    const xr = st.cx + st.s * RAIL_GAP;
+    const xb = st.cx + st.s * 1.88;
+    const color = laneClothColor(st.lane);
+    list.push({
+      id: `hook${st.k}`,
+      asm: assemble(
+        (b) => {
+          b.box("steel", 0, -0.02, 0, 0.012, 0.14, 0.012);
+          b.box("tint", 0, -0.12, 0, 0.05, 0.08, 0.26, "#e85aa0");
         },
-      });
+        (b) => b.box("tint", 0, -0.58, 0, 0.03, 0.42, 0.34, color),
+      ),
+      pose: (t) => {
+        const v = u(t);
+        if (v < 2.5 || v >= 38) return { x: xr, z: st.z, yaw: 0, hidden: true };
+        const k = v < 6.5 ? smooth((v - 2.5) / 4) : v < 34 ? 1 : 1 - smooth((v - 34) / 4);
+        const y = RAIL_Y - 0.12 + (2.05 - 0.12 - (RAIL_Y - 0.12)) * k;
+        return { x: xr + (xb - xr) * k, y: y, z: st.z, yaw: 0, load: v < 7 || v >= 32 };
+      },
+    });
+    // the cut pieces: hanger → table (sewn) → back on the hanger
+    const tx = st.cx + st.s * 2.02;
+    list.push({
+      id: `piece${st.k}`,
+      asm: assemble((b) => b.box("tint", 0, 0, 0, 0.32, 0.03, 0.36, color)),
+      pose: (t) => {
+        const v = u(t);
+        if (v < 6.5 || v >= 32) return { x: tx, z: st.z, yaw: 0, hidden: true };
+        const up = { x: xb, y: 1.45 };
+        const dn = { x: tx, y: 0.8 };
+        const k = v < 8.5 ? smooth((v - 6.5) / 2) : v < 30 ? 1 : 1 - smooth((v - 30) / 2);
+        const sew = v >= 8.5 && v < 30 ? Math.sin(((v - 8.5) / 21.5) * Math.PI) * st.s * -0.14 : 0;
+        return { x: up.x + (dn.x - up.x) * k + sew, y: up.y + (dn.y - up.y) * k + Math.sin(k * Math.PI) * 0.15, z: st.z - st.s * 0.05, yaw: 0 };
+      },
+    });
   }
 
-  // --- traffic on the public road (south) -----------------------------------------------------
+  // --- 7. Đóng thùng thủ công: công nhân lấy sản phẩm gấp sẵn bỏ vào thùng carton ----------------------
+  for (const [i, sl] of packSlots(zone("dongthung")).entries()) {
+    const from = { x: sl.x + 0.2, z: sl.z + 0.45, y: 0.98 };
+    const to = { x: sl.x, z: sl.z - 0.4, y: 1.02 };
+    list.push({
+      id: `pack${i}`,
+      asm: assemble((b) => b.box("tint", 0, 0, 0, 0.3, 0.04, 0.24, BUNDLE[(i + 2) % BUNDLE.length])),
+      pose: (t) => {
+        const v = mod(t + i * 2.1, 6);
+        if (v > 2.4) return { x: from.x, z: from.z, y: from.y, yaw: 0 };
+        const k = smooth(v / 2.4);
+        return { x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k, y: from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * 0.25, yaw: k * 0.6, hidden: v > 2.3 };
+      },
+    });
+  }
+
+  // --- ngoài toà nhà: container chờ xuất (kho thành phẩm tầng 1) + xe trên đường công cộng --------------
+  {
+    const asm = assemble(containerTruck);
+    list.push({ id: "container", asm, ground: true, pose: () => ({ x: 9.5, z: edges(BUILDING).z1 + 4.6, yaw: Math.PI }) });
+  }
   {
     const colors = ["#e8e8e5", "#1f2226", "#8e959c", "#24406d", "#5d0f17", "#c7c9cb"];
     const L = SITE.x1 - SITE.x0 + 40;
@@ -431,6 +498,7 @@ export function agents(): Agent[] {
       list.push({
         id: `car${k}`,
         asm,
+        ground: true,
         pose: (t) => {
           const u = mod(t * v + k * 47, L);
           const x = east ? SITE.x0 - 20 + u : SITE.x1 + 20 - u;
@@ -444,7 +512,7 @@ export function agents(): Agent[] {
   return list;
 }
 
-/** Pose of one agent at time t (camera follow shots). */
+/** Pose of one agent at time t (camera follow shots). Hall agents are in hall coordinates. */
 export function agentPose(id: string, t: number): Pose | null {
   const a = agents().find((q) => q.id === id);
   return a ? a.pose(t) : null;

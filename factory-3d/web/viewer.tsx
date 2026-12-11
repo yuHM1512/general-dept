@@ -2,7 +2,7 @@
 // Bundled by `npm run build:web` into ../static/3d/xn2-viewer.js (IIFE, global `XN2Viewer`).
 // The Jinja page owns the HUD (buttons, captions, clock); this bundle exposes a small controller API.
 //
-// Camera: 6 cinematic shots (CAM 01–06). Auto tour cycles through them; dragging/zooming switches to
+// Camera: 7 cinematic shots (CAM 01–07). Auto tour cycles through them; dragging/zooming switches to
 // free orbit, and after a few idle seconds the tour resumes from where the camera is.
 import * as THREE from "three";
 import { createRoot } from "react-dom/client";
@@ -12,7 +12,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { applyRoofOpacity, FactoryWorld, Hangers } from "../src/scene/Scene";
 import { Fleet } from "../src/scene/FleetView";
 import { agentPose } from "../src/scene/sim";
-import { DOCK_IN_X, DOCK_OUT_X, LANES } from "../src/scene/layout";
+import { callStations } from "../src/scene/kit/lines";
+import { FLOOR2_Y as FY } from "../src/scene/layout";
 
 type V3 = [number, number, number];
 type Cam = { pos: THREE.Vector3; target: THREE.Vector3 };
@@ -33,70 +34,99 @@ const orbit = (c: V3, r: number, h: number, a0: number, w: number) => (u: number
   const a = a0 + w * u;
   return { pos: [c[0] + Math.cos(a) * r, h, c[2] + Math.sin(a) * r] as V3, target: c };
 };
-const laneX = (id: string) => LANES.find((l) => l.id === id)!.r.x;
+
+/** Follow a hand trolley (hall agent): camera behind-left, above the aisle. */
+const followTrolley = (id: string, off: V3, look = 0.6) => (_u: number, sim: number) => {
+  const p = agentPose(id, sim) ?? { x: 0, z: 0, yaw: 0 };
+  return { pos: [p.x + off[0], FY + off[1], p.z + off[2]] as V3, target: [p.x + Math.cos(p.yaw) * look, FY + 0.7, p.z - Math.sin(p.yaw) * look] as V3 };
+};
+/** Call station whose cycle starts just after `t0` (so the shot sees call → take down). */
+function stationFor(t0: number) {
+  const st = callStations();
+  let best = st[0];
+  let bestD = Infinity;
+  for (const s of st) {
+    if (s.lane > 2) continue; // XN2 lanes nearest the main door
+    const d = (((-(t0 + s.k * 9.7)) % 44) + 44) % 44; // seconds until the next call
+    if (d > 0.5 && d < bestD) [best, bestD] = [s, d];
+  }
+  return best;
+}
 
 export const SHOTS: Shot[] = [
   {
+    id: "building",
+    title: "Toà nhà 3 tầng",
+    sub: "Xí nghiệp 2 ở tầng 2 · container chờ xuất trước kho thành phẩm",
+    roof: true,
+    labels: false,
+    dur: 13,
+    cam: orbit([4, 5, 14], 96, 46, 1.12, 0.018),
+  },
+  {
     id: "overview",
-    title: "Toàn cảnh sa bàn",
-    sub: "Xí nghiệp 2 · mặt cắt nhà xưởng",
+    title: "Toàn cảnh XN2 (tầng 2)",
+    sub: "Bỏ tầng 3 và mái · mặt cắt nhà xưởng",
     roof: false,
     labels: false,
-    dur: 16,
-    cam: orbit([1, -4, 8], 178, 108, 2.2, -0.01),
+    dur: 15,
+    cam: orbit([1, FY - 4, 8], 168, FY + 104, 2.2, -0.01),
   },
   {
     id: "inbound",
     title: "Nhập bán thành phẩm",
-    sub: "Xe tải giao BTP · xe nâng đưa vào kho",
-    roof: true,
-    labels: false,
-    dur: 14,
-    cam: orbit([DOCK_IN_X + 1, 0.6, -23.2], 14.5, 9.5, Math.PI - 0.38, 0.03),
-  },
-  {
-    id: "btp",
-    title: "Phối hàng ra chuyền",
-    sub: "Xe đẩy BTP từ Phối hàng đến đầu chuyền",
+    sub: "Thang hàng → cửa chính → xe đẩy BTP vào Phối hàng",
     roof: false,
     labels: false,
     dur: 16,
     follow: true,
-    cam: (_u, sim) => {
-      const p = agentPose("btp1", sim) ?? { x: 0, z: 0 };
-      return { pos: [p.x - 5.5, 6.8, p.z + 6.2], target: [p.x + 0.5, 0.7, p.z] };
-    },
+    cam: followTrolley("btp_in1", [4.8, 6.6, 6.4]),
+  },
+  {
+    id: "btp",
+    title: "Phối hàng ra chuyền",
+    sub: "Xe đẩy chia BTP từ Phối hàng đến đầu chuyền",
+    roof: false,
+    labels: false,
+    dur: 16,
+    follow: true,
+    cam: followTrolley("btp1", [-5.5, 6.8, 6.2]),
   },
   {
     id: "hanger",
-    title: "Chuyền treo T4+7",
-    sub: "Móc treo đưa bán thành phẩm qua từng trạm may",
-    roof: true,
+    title: "Chuyền treo · gọi móc",
+    sub: "Bấm nút gọi móc → lấy BTP xuống may → treo lại → bấm nút trả móc",
+    roof: false,
     labels: false,
-    dur: 16,
-    cam: (u) => {
-      const x = laneX("c2b") - 0.05;
-      const z = -13 + Math.min(u, 16) * 0.75;
-      return { pos: [x, 3.05, z], target: [x + 0.9, 1.15, z + 8] };
+    dur: 18,
+    cam: (u, sim) => {
+      const st = stationFor(sim - u);
+      const s = st.s;
+      const k = Math.min(u, 18) / 18;
+      return {
+        pos: [st.cx + s * (4.3 - k * 0.6), FY + 2.5 - k * 0.3, st.z + 3.1 - k * 1.2],
+        target: [st.cx + s * 1.75, FY + 1.25, st.z],
+      };
     },
   },
   {
     id: "packing",
     title: "Hoàn thành & đóng thùng",
-    sub: "Kiểm hàng · băng tải qua máy dò kim · pallet",
+    sub: "Đóng thùng thủ công · pallet thành phẩm",
     roof: false,
     labels: false,
     dur: 14,
-    cam: orbit([39.5, 0.6, 6], 10.5, 6.8, 2.5, -0.035),
+    cam: orbit([40.6, FY + 0.6, 6.6], 9.5, FY + 6.2, 2.45, -0.035),
   },
   {
     id: "outbound",
-    title: "Xuất hàng",
-    sub: "Xe nâng đưa pallet thành phẩm lên container",
-    roof: true,
+    title: "Thành phẩm xuống kho",
+    sub: "Xe đẩy thùng ra Cửa số 2 → thang hàng xuống kho thành phẩm (tầng 1)",
+    roof: false,
     labels: false,
-    dur: 14,
-    cam: orbit([DOCK_OUT_X - 2, 0.6, -23.6], 15.5, 12, -0.05, -0.032),
+    dur: 16,
+    follow: true,
+    cam: followTrolley("carton_out", [-6.2, 6.4, 4.2]),
   },
 ];
 
@@ -243,8 +273,12 @@ function LiveSim({ running, sim, onTick }: { running: boolean; sim: MutableRefOb
   });
   return (
     <>
-      <Hangers t={t} />
-      <Fleet t={t} />
+      {/* XN2 = floor 2: hall agents live in the raised hall group */}
+      <group position-y={FY}>
+        <Hangers t={t} />
+        <Fleet t={t} />
+      </group>
+      <Fleet t={t} ground />
     </>
   );
 }

@@ -8,9 +8,9 @@ import { HUMANS } from "./assets/people";
 export type V3 = [number, number, number];
 export type Shape =
   | "box" | "bbox" | "cyl" | "sph" | "cone" | "taper" | "torso" | "rbox" | "decal"
-  | "sewBody" | "sewDark" | "sewSteel"
+  | "sewBody" | "sewDark" | "sewSteel" | "hangerHook" | "garment"
   | `hum:${string}`; // realistic worker part: hum:<variant>:<part>
-type Item = { p: V3; s: V3; r?: V3; c?: string };
+type Item = { p: V3; s: V3; r?: V3; c?: string; tag?: string };
 type Group = { key: string; shape: Shape; mat: MatKey; items: Item[] };
 
 /** Replace zero/NaN normals from degenerate triangles (they poison SSAO with NaNs). */
@@ -111,19 +111,25 @@ export class Builder {
   people: Person[] | null = null;
   /** Workers as realistic human meshes (MakeHuman) instead of primitive bodies. */
   realPeople = false;
+  /** Build seated workplaces without the worker (an animated operator takes the seat). */
+  skipBody = false;
+  /** Simulation renders animated operators at the call stations (diorama viewer). */
+  animated = false;
+  /** Diorama: exterior site primitives (world y = 0) kept apart from the hall (raised to floor 2). */
+  site: Builder | null = null;
 
-  private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string) {
+  private add(shape: Shape, mat: MatKey, p: V3, s: V3, r?: V3, c?: string, tag?: string) {
     if (shape === "box" && !NO_BEVEL.has(mat) && Math.min(Math.abs(s[0]), Math.abs(s[1]), Math.abs(s[2])) >= MIN_BEVEL_SIZE) shape = "bbox";
     const key = `${shape}:${mat}`;
     let g = this.groups.get(key);
     if (!g) this.groups.set(key, (g = { key, shape, mat, items: [] }));
-    g.items.push({ p, s, r, c });
+    g.items.push({ p, s, r, c, tag });
   }
 
   /** Any primitive with an arbitrary orientation (used by articulated props). */
-  addQ(shape: Shape, mat: MatKey, p: V3, s: V3, q: THREE.Quaternion, c?: string) {
+  addQ(shape: Shape, mat: MatKey, p: V3, s: V3, q: THREE.Quaternion, c?: string, tag?: string) {
     const e = new THREE.Euler().setFromQuaternion(q);
-    this.add(shape, mat, p, s, [e.x, e.y, e.z], c);
+    this.add(shape, mat, p, s, [e.x, e.y, e.z], c, tag);
   }
 
   /** Soft contact shadow on the floor (w × d metres, axis-aligned unless ry). */
@@ -151,8 +157,8 @@ export class Builder {
   cylZ(mat: MatKey, x: number, y: number, z: number, r: number, len: number, c?: string) {
     this.add("cyl", mat, [x, y, z], [r * 2, len, r * 2], [Math.PI / 2, 0, 0], c);
   }
-  sph(mat: MatKey, x: number, y: number, z: number, r: number, c?: string, sy = 1) {
-    this.add("sph", mat, [x, y, z], [r * 2, r * 2 * sy, r * 2], undefined, c);
+  sph(mat: MatKey, x: number, y: number, z: number, r: number, c?: string, sy = 1, tag?: string) {
+    this.add("sph", mat, [x, y, z], [r * 2, r * 2 * sy, r * 2], undefined, c, tag);
   }
   cone(mat: MatKey, x: number, y0: number, z: number, r: number, h: number, c?: string) {
     this.add("cone", mat, [x, y0 + h / 2, z], [r * 2, h, r * 2], undefined, c);
