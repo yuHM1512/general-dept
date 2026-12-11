@@ -9,12 +9,13 @@ import { finishing, flatLine, hangerLane, laneRail, machineStore, RAIL_GAP } fro
 import { serviceRooms, storageAreas } from "./kit/areas";
 
 /** All static primitives; `opts.people` records workers instead of building their bodies. */
-export function buildStatic(opts: { people?: boolean; realPeople?: boolean } = {}) {
+export function buildStatic(opts: { people?: boolean; realPeople?: boolean; diorama?: boolean } = {}) {
   const b = new Builder();
   if (opts.people) b.people = [];
   b.realPeople = opts.realPeople ?? true;
   const rnd = rng(29);
-  buildExterior(b, rnd);
+  // separate stream: the diorama must not shift the random layout of the hall
+  buildExterior(b, opts.diorama ? rng(31) : rnd, opts.diorama);
   buildShell(b, rnd);
   buildRoof(b, rnd);
   for (const l of LANES) hangerLane(b, l, rnd);

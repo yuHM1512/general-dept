@@ -16,6 +16,8 @@ class Frame {
   readonly F: THREE.Vector3;
   readonly R: THREE.Vector3;
   readonly yawQ: THREE.Quaternion;
+  /** Floor height of the frame (drivers sit on vehicles). */
+  y0 = 0;
   constructor(
     public b: Builder,
     private x: number,
@@ -30,7 +32,7 @@ class Frame {
     return new Frame(b, x, z, Math.atan2(-fz, fx));
   }
   p(f: number, y: number, s: number): V3 {
-    return [this.x + this.F.x * f + this.R.x * s, y, this.z + this.F.z * f + this.R.z * s];
+    return [this.x + this.F.x * f + this.R.x * s, this.y0 + y, this.z + this.F.z * f + this.R.z * s];
   }
   /** Primitive in local coords; size = [depth(f), height, width(s)]; pitch leans top forward. */
   put(shape: Shape, mat: MatKey, f: number, y: number, s: number, size: V3, pitch = 0, c?: string) {
@@ -109,6 +111,21 @@ function human(fr: Frame, kind: "seated" | "standing", sc: number, lk: Look, x: 
   const [mf, my] = at(skull * 0.28, 0.085 * sc);
   fr.put("sph", "mask", mf, my, 0, [0.07 * sc, 0.1 * sc, 0.135 * sc], pitch);
   return true;
+}
+
+/** Vehicle driver (forklift): seated MakeHuman model on a seat at height `y`, facing (fx, fz). */
+export function driver(b: Builder, x: number, y: number, z: number, rnd: Rnd, fx = 1, fz = 0) {
+  const fr = Frame.facing(b, x, z, fx, fz);
+  fr.y0 = y - 0.45; // seated models sit on a 0.45 m stool
+  human(fr, "seated", 1, look(rnd), x + 3.1, z + 7.7);
+}
+
+/** Walking worker for the simulation (MakeHuman standing model, no contact decal). */
+export function walker(b: Builder, rnd: Rnd, variant = 0) {
+  const fr = new Frame(b, 0, 0, 0);
+  const lk = look(rnd);
+  lk.shirt = ["#ffffff", "#e3ecf7", "#ffffff", "#5a6272"][variant % 4];
+  human(fr, "standing", 0.97 + (variant % 3) * 0.03, lk, variant * 1.37, variant * 0.71);
 }
 
 export function seated(b: Builder, x: number, z: number, rnd: Rnd, fx = 0, fz = 0) {

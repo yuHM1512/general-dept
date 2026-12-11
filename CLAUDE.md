@@ -123,6 +123,8 @@ Sửa mô hình → trong `factory-3d/`: `npm run build:web` (viewer), `npm run 
 **Bản Blender** (phiên bản 2, render Cycles, người MakeHuman CC0): `npm run export:blender` → `build:blender-people`
 → `build:blender-scene` → `render:blender` → `build:blender-video` → `static/3d/xn2-blender-flythrough.mp4` + `static/3d/blender/*.jpg`;
 hiện ở tab "Bản Blender" (field `blender_*` trong `FactoryModel`). Blender portable ở `F:/Tools/Blender/`.
+Viewer web là **sa bàn** + mô phỏng dòng chảy (`src/scene/sim.ts`, `kit/site.ts`, camera `SHOTS` trong `web/viewer.tsx`;
+HUD trong `hdkp_3d_viewer.html`).
 Chi tiết: `factory-3d/README.md`.
 
 ## Database

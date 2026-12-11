@@ -11,6 +11,7 @@ import { FADE_KEYS, mats, WALL_FADE_KEYS, signTexture, tileRoughness, tileTextur
 import { AISLES, ANNEX, BUILDING, edges, KIND_COLORS, LANES, PARAPET_H, ZONES } from "./layout";
 import { RAIL_GAP, RAIL_Y } from "./kit/lines";
 import { droneAt } from "./timeline";
+import { Fleet } from "./FleetView";
 
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.42, 0.55).normalize();
 
@@ -23,7 +24,7 @@ const _dir = new THREE.Vector3();
 const _focus = new THREE.Vector3();
 const _ls = new THREE.Matrix4();
 const _lsInv = new THREE.Matrix4();
-function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number) {
+function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: number, maxHalf = 62) {
   const camera = useThree((s) => s.camera);
   useFrame(() => {
     const l = light.current;
@@ -35,7 +36,7 @@ function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: num
     _focus.copy(camera.position).addScaledVector(_dir, t * 0.6);
     _focus.y = 0;
     const dist = camera.position.distanceTo(_focus);
-    const half = THREE.MathUtils.clamp(dist * 1.6 + 6, 14, 62);
+    const half = THREE.MathUtils.clamp(dist * 1.6 + 6, 14, maxHalf);
     // snap the focus to the texel grid of the light's view
     _ls.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
     _lsInv.copy(_ls).invert();
@@ -59,7 +60,24 @@ function useShadowFit(light: RefObject<THREE.DirectionalLight | null>, size: num
   });
 }
 
-function Atmosphere({ shadowSize }: { shadowSize: number }) {
+/** Studio backdrop for the diorama: warm dark radial gradient (screen-space). */
+function backdropTexture() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext("2d")!;
+  const gr = g.createRadialGradient(256, 210, 20, 256, 256, 400);
+  gr.addColorStop(0, "#4a4440");
+  gr.addColorStop(0.55, "#2a2725");
+  gr.addColorStop(1, "#121313");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function Atmosphere({ shadowSize, diorama }: { shadowSize: number; diorama: boolean }) {
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
@@ -70,11 +88,17 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
     scene.environment = env;
     scene.environmentIntensity = 0.4;
     scene.fog = new THREE.Fog("#cdd6de", 110, 480);
+    const bg = diorama ? backdropTexture() : null;
+    if (bg) scene.background = bg;
     return () => {
       env.dispose();
       pm.dispose();
+      if (bg) {
+        scene.background = null;
+        bg.dispose();
+      }
     };
-  }, [gl, scene]);
+  }, [gl, scene, diorama]);
   const sky = useMemo(() => {
     const s = new Sky();
     s.scale.setScalar(1500);
@@ -88,10 +112,10 @@ function Atmosphere({ shadowSize }: { shadowSize: number }) {
   }, []);
   const sun = SUN_DIR.clone().multiplyScalar(160);
   const light = useRef<THREE.DirectionalLight>(null);
-  useShadowFit(light, shadowSize);
+  useShadowFit(light, shadowSize, diorama ? 96 : 62);
   return (
     <>
-      <primitive object={sky} />
+      {!diorama && <primitive object={sky} />}
       <hemisphereLight args={["#eef2f6", "#8c7b62", 1.15]} />
       <directionalLight
         ref={light}
@@ -378,25 +402,30 @@ type WorldProps = {
   ao?: number;
   /** Realism pass (AO, bloom, glossy floor, haze). */
   fx?: FxQuality | "off";
+  /** Diorama presentation: cut-out island on a dark studio backdrop + simulated logistics. */
+  diorama?: boolean;
+  /** Miniature tilt-shift when the camera is high (diorama overview). */
+  tiltShift?: boolean;
 };
 
 /** The whole XN2 factory, independent of Remotion (used by the video and the web viewer). */
-export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high", ao = 1 }: WorldProps) {
-  const b = useMemo(buildStatic, []);
+export function FactoryWorld({ roof, overlay, t, shadowSize = 4096, fx = "high", ao = 1, diorama = false, tiltShift = false }: WorldProps) {
+  const b = useMemo(() => buildStatic({ diorama }), [diorama]);
   useLayoutEffect(() => applyRoofOpacity(roof), [roof]);
   return (
     <>
-      <Atmosphere shadowSize={shadowSize} />
+      <Atmosphere shadowSize={shadowSize} diorama={diorama} />
       <Floors />
       <Batches builder={b} />
       <FacadeSign />
       {t !== undefined && <Hangers t={t} />}
+      {t !== undefined && diorama && <Fleet t={t} />}
       <Overlays opacity={overlay} onTop={fx !== "off"} />
       {fx !== "off" && (
         <>
           <GlossyFloor resolution={fx === "high" ? 0.5 : 0.33} />
-          <DepthHaze />
-          {/*POST*/}<PostFX quality={fx} ao={ao} />
+          <DepthHaze diorama={diorama} />
+          {/*POST*/}<PostFX quality={fx} ao={ao} tiltShift={tiltShift} />
         </>
       )}
     </>

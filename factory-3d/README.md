@@ -69,3 +69,23 @@ File: `blender/make_people.py` (người), `blender/build_scene.py` (cảnh), `b
 - **GTAO** (three.js `GTAOPass`) trong bộ hậu kỳ: bóng tiếp xúc gầm bàn, chân ghế, góc tường (`src/scene/gtao.ts`);
   web dùng nửa độ phân giải, tắt khi tắt "Chất lượng cao".
 - **Bóng đổ bám theo camera** (ý tưởng CSM): vùng bóng của mặt trời co lại khi nhìn gần → bóng sắc nét (`useShadowFit` trong `Scene.tsx`).
+
+## Sa bàn + dòng chảy sản xuất (v4 — tab "3D tương tác")
+
+Trình bày kiểu **sa bàn** (diorama): khu đất cắt thành khối có mặt cắt đất, nền studio tối, nhà xưởng cắt mặt
+(tắt mái → tường còn lại phần thấp 1,25 m, thấy bên trong như nhà búp bê). Chỉ bật ở viewer web (`<FactoryWorld diorama>`);
+video Remotion và bản Blender vẫn dùng ngoại cảnh cũ.
+
+- **Khu đất** (`src/scene/kit/site.ts`, hằng số `SITE`, `FENCE`, `NORTH_ROAD`… trong `layout.ts`): đường nội bộ phía bắc cho
+  xe nhập/xuất, hàng rào, cổng + nhà bảo vệ + cột cờ, nhà xe máy công nhân, bãi ô tô, cây xanh, vạch bến xe trước 2 cửa.
+- **Mô phỏng dòng chảy** (`src/scene/sim.ts`, vẽ bởi `FleetView.tsx`): mọi chuyển động là hàm thuần của thời gian `t`
+  (dùng được cho cả video sau này). Chu kỳ logistics 170 s:
+  xe tải giao BTP → xe nâng đưa vào kho → xe đẩy BTP từ Phối hàng ra đầu chuyền → chuyền treo →
+  xe đẩy thành phẩm từ Hoàn thành sang Đóng thùng → băng tải + máy dò kim → xe nâng ra Cửa số 2 → container.
+  Thêm người đi lại trên lối đi, ô tô chạy trên đường. Xe chạy ra mép sa bàn bị cắt bằng clipping plane.
+  Thêm/sửa tác nhân: viết một "assembly" (dựng bằng `Builder` quanh gốc toạ độ, hướng +x) + hàm `pose(t)` trong `agents()`.
+- **Camera điện ảnh** (`web/viewer.tsx`, mảng `SHOTS`): 6 cảnh CAM 01–06 (toàn cảnh, nhập BTP, bám xe BTP, chuyền treo,
+  đóng thùng, xuất hàng). "Tự tham quan" tự chuyển cảnh; kéo/cuộn chuột → chế độ tự do, 12 s không thao tác → tour tiếp tục.
+  Ở trên cao có hiệu ứng tilt-shift (mô hình thu nhỏ).
+- **HUD** nằm trong `templates/hdkp_3d_viewer.html`: logo, đồng hồ ca (1 s thật = 30 s xưởng), tên camera, menu Góc nhìn,
+  nút mái/nhãn/chất lượng/tạm dừng/toàn màn hình. Bundle gọi `onShot`, `onTick`, `onChange`.

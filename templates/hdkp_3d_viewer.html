@@ -5,7 +5,7 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>{{ model.name }} · 3D Model</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script>
 tailwind.config = {
@@ -32,7 +32,24 @@ tailwind.config = {
   .tool-btn .material-symbols-outlined{font-size:18px}
   .tab{padding:.5rem 1rem;border-radius:.75rem;font-weight:600;font-size:14px;color:#42474f;display:inline-flex;align-items:center;gap:.4rem}
   .tab.on{background:#002c50;color:#fff}
-  #stage:fullscreen{width:100vw;height:100vh}
+  #stage:fullscreen{width:100vw;height:100vh;border-radius:0}
+  #stage .hud{z-index:10}
+  .glass{background:rgba(24,24,26,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:.75rem;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .hud-btn{display:inline-flex;align-items:center;gap:.35rem;padding:.4rem .7rem;border-radius:.6rem;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.82);transition:background .15s,color .15s}
+  .hud-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+  .hud-btn.icon{padding:.4rem .45rem}
+  .hud-btn .material-symbols-outlined{font-size:19px}
+  .hud-btn.on{background:rgba(255,255,255,.92);color:#1a1c1d}
+  .tour-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.4)}
+  .hud-btn.on .tour-dot{background:#e0a526;box-shadow:0 0 0 3px rgba(224,165,38,.25)}
+  .live-dot{width:6px;height:6px;border-radius:50%;background:#e0a526;animation:pulse 1.6s ease-in-out infinite}
+  .free .live-dot{background:rgba(255,255,255,.5);animation:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .caption-title{font-family:"Playfair Display",Georgia,serif;font-size:clamp(28px,3.4vw,46px);line-height:1.08;text-shadow:0 2px 18px rgba(0,0,0,.45);transition:opacity .35s}
+  .view-item{display:flex;align-items:center;gap:.75rem;width:100%;padding:.45rem 1rem;font-size:13px;color:rgba(255,255,255,.8);text-align:left}
+  .view-item:hover{background:rgba(255,255,255,.08);color:#fff}
+  .view-item.on{color:#e0a526}
+  .view-item .n{font-size:10px;font-weight:700;color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body class="bg-background text-on-surface font-body min-h-screen flex flex-col">
@@ -54,43 +71,72 @@ tailwind.config = {
 </header>
 
 <main class="flex-1 flex flex-col px-3 md:px-6 py-4 gap-3">
-  <!-- 3D interactive -->
+  <!-- 3D interactive: "sa bàn" with cinematic HUD -->
   <section id="pane-3d" class="hidden flex-1 flex flex-col gap-3">
-    <div id="stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-[#cdd6de] shadow-sm" style="height:calc(100vh - 150px)">
+    <div id="stage" class="relative flex-1 min-h-[480px] rounded-xl overflow-hidden bg-[#1b1a19] shadow-sm select-none" style="height:calc(100vh - 150px)">
       <div id="viewer" class="absolute inset-0"></div>
 
       <!-- loader -->
-      <div id="loader" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#cdd6de] text-primary transition-opacity duration-500">
+      <div id="loader" class="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#1b1a19] text-white/80 transition-opacity duration-500">
         <span class="material-symbols-outlined text-[44px] animate-spin" style="animation-duration:2s">progress_activity</span>
-        <p class="font-headline font-semibold">Đang dựng mô hình 3D…</p>
+        <p class="font-headline font-semibold">Đang dựng sa bàn 3D…</p>
       </div>
 
-      <!-- toolbar: views -->
-      <div class="absolute top-3 left-3 right-3 flex flex-wrap gap-2 pointer-events-none">
-        <div class="flex flex-wrap gap-2 pointer-events-auto">
-          <button class="tool-btn" data-view="overview"><span class="material-symbols-outlined">map</span>Tổng quan</button>
-          <button class="tool-btn" data-view="exterior"><span class="material-symbols-outlined">apartment</span>Bên ngoài</button>
-          <button class="tool-btn" data-view="entrance"><span class="material-symbols-outlined">door_open</span>Lối chính</button>
-          <button class="tool-btn" data-view="hanger"><span class="material-symbols-outlined">checkroom</span>Chuyền treo</button>
-          <button class="tool-btn" data-view="storage"><span class="material-symbols-outlined">inventory_2</span>Kho &amp; phối hàng</button>
+      <!-- brand -->
+      <div class="hud absolute top-4 left-5 flex items-center gap-3">
+        <span class="w-11 h-11 flex items-center justify-center bg-white/95 shadow-lg" style="border-radius:50%">
+          <img src="/static/Logo.png" alt="" class="w-8 h-8 object-contain"/>
+        </span>
+        <div class="leading-tight">
+          <p class="font-headline font-extrabold text-white text-[20px] tracking-tight">{{ model.name }}</p>
+          <p class="text-[10px] font-semibold tracking-[0.22em] text-white/60 uppercase">Sa bàn nhà xưởng · dòng chảy sản xuất</p>
         </div>
       </div>
 
-      <!-- toolbar: toggles -->
-      <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
-        <p class="pointer-events-auto text-[12px] bg-black/45 text-white rounded-full px-3 py-1.5">
-          Kéo chuột trái: xoay · Kéo chuột phải: di chuyển · Cuộn: phóng to/thu nhỏ
+      <!-- clock -->
+      <div class="hud absolute top-4 right-5 flex items-center gap-2">
+        <div class="glass flex items-center gap-3 px-4 py-2">
+          <span class="material-symbols-outlined text-amber-300 text-[22px]">wb_sunny</span>
+          <div class="leading-none">
+            <p class="text-[9px] font-semibold tracking-[0.2em] text-white/55 uppercase">Giờ xưởng · <span id="hud-shift">Ca 1</span></p>
+            <p id="hud-clock" class="font-headline font-bold text-white text-[22px] mt-1" style="font-variant-numeric:tabular-nums">07:30</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- caption -->
+      <div class="hud absolute left-5 bottom-5 pointer-events-none max-w-[60%]">
+        <p class="flex items-center gap-2 text-[11px] font-semibold tracking-[0.22em] text-white/70 uppercase">
+          <span class="inline-block w-8 h-px bg-white/50"></span>
+          <span id="hud-cam">Cam 01 / 06</span>
+          <span id="hud-live" class="inline-flex items-center gap-1.5"><span class="live-dot"></span><span id="hud-mode">Tự động</span></span>
         </p>
-        <div class="flex flex-wrap gap-2 pointer-events-auto">
-          <button class="tool-btn" data-toggle="roof"><span class="material-symbols-outlined">roofing</span>Mái</button>
-          <button class="tool-btn" data-toggle="labels"><span class="material-symbols-outlined">label</span>Nhãn khu vực</button>
-          <button class="tool-btn" data-toggle="animate"><span class="material-symbols-outlined">conveyor_belt</span>Chuyền chạy</button>
-          <button class="tool-btn" data-toggle="autoRotate"><span class="material-symbols-outlined">360</span>Tự xoay</button>
-          <button class="tool-btn" data-toggle="hq" title="Tắt nếu máy chạy chậm"><span class="material-symbols-outlined">high_quality</span>Chất lượng cao</button>
-          <button class="tool-btn" data-goto="plan"><span class="material-symbols-outlined">grid_view</span>Mặt bằng 2D</button>
-          <button class="tool-btn" id="btn-fullscreen"><span class="material-symbols-outlined">fullscreen</span>Toàn màn hình</button>
+        <p id="hud-title" class="caption-title text-white mt-1">Toàn cảnh sa bàn</p>
+        <p id="hud-sub" class="text-[13px] text-white/75 mt-1">Xí nghiệp 2 · mặt cắt nhà xưởng</p>
+      </div>
+
+      <!-- controls -->
+      <div class="hud absolute right-5 bottom-5 flex flex-col items-end gap-2">
+        <div id="views-menu" class="glass hidden w-64 py-2">
+          <p class="px-4 pb-1 text-[10px] font-semibold tracking-[0.2em] text-white/45 uppercase">Camera</p>
+          <div id="views-list"></div>
+        </div>
+        <div class="glass flex items-center gap-1 p-1.5">
+          <button class="hud-btn" id="btn-views"><span class="material-symbols-outlined">grid_view</span>Góc nhìn<span class="material-symbols-outlined text-[16px]">expand_less</span></button>
+          <button class="hud-btn" data-toggle="tour" title="Tự chuyển camera sau vài giây không thao tác"><span class="tour-dot"></span>Tự tham quan</button>
+          <span class="w-px h-6 bg-white/15 mx-1"></span>
+          <button class="hud-btn icon" data-toggle="roof" title="Mái / mặt cắt"><span class="material-symbols-outlined">roofing</span></button>
+          <button class="hud-btn icon" data-toggle="labels" title="Nhãn khu vực"><span class="material-symbols-outlined">label</span></button>
+          <button class="hud-btn icon" data-toggle="hq" title="Chất lượng cao (tắt nếu máy chạy chậm)"><span class="material-symbols-outlined">high_quality</span></button>
+          <button class="hud-btn icon" id="btn-pause" title="Tạm dừng / chạy mô phỏng"><span class="material-symbols-outlined">pause</span></button>
+          <button class="hud-btn icon" data-goto="plan" title="Mặt bằng 2D"><span class="material-symbols-outlined">map</span></button>
+          <button class="hud-btn icon" id="btn-fullscreen" title="Toàn màn hình"><span class="material-symbols-outlined">fullscreen</span></button>
         </div>
       </div>
+
+      <p class="hud absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[10px] text-white/40 pointer-events-none whitespace-nowrap">
+        Kéo chuột trái: xoay · Chuột phải: di chuyển · Cuộn: phóng to/thu nhỏ
+      </p>
     </div>
   </section>
 
@@ -173,8 +219,40 @@ tailwind.config = {
   let loading = false;
 
   function render(state) {
-    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
     document.querySelectorAll("[data-toggle]").forEach((b) => b.classList.toggle("on", !!state[b.dataset.toggle]));
+    document.querySelectorAll(".view-item").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+    document.querySelector("#btn-pause .material-symbols-outlined").textContent = state.animate ? "pause" : "play_arrow";
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  function onShot(s) {
+    const n = viewer ? viewer.shots.length : 6;
+    document.getElementById("hud-cam").textContent = s.free ? "Cam —" : `Cam ${pad(s.index + 1)} / ${pad(n)}`;
+    document.getElementById("hud-mode").textContent = s.free ? "Tự do" : (state.tour !== false ? "Tự động" : "Live");
+    document.getElementById("hud-live").parentElement.classList.toggle("free", s.free);
+    const t = document.getElementById("hud-title");
+    t.style.opacity = 0;
+    setTimeout(() => { t.textContent = s.title; document.getElementById("hud-sub").textContent = s.sub; t.style.opacity = 1; }, 180);
+  }
+  // simulated shop-floor clock: 1 s real = 30 s in the hall, shift 07:30 → 16:30, then loops
+  function onTick(sec) {
+    const m = (7 * 60 + 30 + Math.floor(sec * 0.5)) % (24 * 60);
+    const span = 9 * 60;
+    const mm = 7 * 60 + 30 + ((m - 7 * 60 - 30 + span) % span);
+    document.getElementById("hud-clock").textContent = `${pad(Math.floor(mm / 60))}:${pad(mm % 60)}`;
+    document.getElementById("hud-shift").textContent = mm < 11 * 60 + 30 ? "Ca sáng" : mm < 12 * 60 + 30 ? "Nghỉ trưa" : "Ca chiều";
+  }
+  function buildViewsMenu() {
+    const list = document.getElementById("views-list");
+    list.innerHTML = "";
+    viewer.shots.forEach((s) => {
+      const b = document.createElement("button");
+      b.className = "view-item";
+      b.dataset.view = s.id;
+      b.innerHTML = `<span class="n">${pad(s.index + 1)}</span><span>${s.title}</span>`;
+      b.addEventListener("click", () => { viewer.setView(s.id); document.getElementById("views-menu").classList.add("hidden"); });
+      list.appendChild(b);
+    });
+    render(state);
   }
 
   function loadViewer() {
@@ -186,6 +264,8 @@ tailwind.config = {
       viewer = window.XN2Viewer.mount(document.getElementById("viewer"), {
         view: "overview",
         onChange: (st) => { state = st; render(st); },
+        onShot,
+        onTick,
         onReady: () => {
           const l = document.getElementById("loader");
           l.style.opacity = "0";
@@ -193,6 +273,7 @@ tailwind.config = {
         },
       });
     };
+    s.addEventListener("load", () => viewer && buildViewsMenu());
     s.onerror = () => {
       document.querySelector("#loader p").textContent = "Không tải được mô hình 3D (thiếu file static/3d).";
     };
@@ -216,9 +297,16 @@ tailwind.config = {
   }
 
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab, true)));
-  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => viewer?.setView(b.dataset.view)));
   document.querySelectorAll("[data-toggle]").forEach((b) =>
     b.addEventListener("click", () => viewer?.set({ [b.dataset.toggle]: !state[b.dataset.toggle] })));
+  document.getElementById("btn-pause").addEventListener("click", () => viewer?.set({ animate: !state.animate }));
+  document.getElementById("btn-views").addEventListener("click", (e) => {
+    e.stopPropagation();
+    document.getElementById("views-menu").classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#views-menu")) document.getElementById("views-menu").classList.add("hidden");
+  });
   document.getElementById("btn-fullscreen").addEventListener("click", () => {
     const stage = document.getElementById("stage");
     document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen?.();

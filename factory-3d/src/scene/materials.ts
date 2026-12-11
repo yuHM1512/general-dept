@@ -175,6 +175,45 @@ function worldMapped(m: THREE.MeshStandardMaterial, metres: number) {
   return m;
 }
 
+/** Soil cross-section for the diorama's cut faces: turf, dark topsoil, clay strata, pebbles (top = surface). */
+function soilTexture() {
+  const r = trng(91);
+  const t = canvasTexture(1024, 1024, (g) => {
+    const bands: [number, string][] = [
+      [0, "#4f6b34"], [0.025, "#3b2c20"], [0.12, "#5a4030"], [0.3, "#6e5038"], [0.46, "#7d5d3f"],
+      [0.62, "#6a4c35"], [0.8, "#584032"], [1, "#4a372b"],
+    ];
+    for (let i = 0; i < bands.length - 1; i++) {
+      const [y0, c] = bands[i];
+      const y1 = bands[i + 1][0];
+      g.fillStyle = c;
+      g.fillRect(0, y0 * 1024, 1024, (y1 - y0) * 1024 + 1);
+    }
+    // wavy strata lines
+    for (let k = 0; k < 14; k++) {
+      const y = 140 + r() * 860;
+      g.strokeStyle = `rgba(${r() < 0.5 ? "30,20,14" : "150,115,80"},${0.12 + r() * 0.15})`;
+      g.lineWidth = 2 + r() * 6;
+      g.beginPath();
+      for (let x = 0; x <= 1024; x += 32) g.lineTo(x, y + Math.sin(x * 0.012 + k) * 6 + (r() - 0.5) * 4);
+      g.stroke();
+    }
+    // pebbles and roots
+    for (let k = 0; k < 900; k++) {
+      const y = 60 + r() * 960;
+      const rad = 1 + r() * (y > 400 ? 6 : 3);
+      g.fillStyle = `rgba(${150 + r() * 60},${130 + r() * 50},${105 + r() * 40},${0.25 + r() * 0.35})`;
+      g.beginPath();
+      g.ellipse(r() * 1024, y, rad * 1.3, rad, r() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = "rgba(255,255,255,0.08)";
+    g.fillRect(0, 22, 1024, 4);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 /** Soft radial blob used for baked contact shadows. */
 function contactTexture() {
   const t = canvasTexture(128, 128, (g) => {
@@ -202,7 +241,7 @@ function createMaterials() {
       polygonOffset: true,
       polygonOffsetFactor: -4,
     }),
-    wall: std("#eef0ec", { roughness: 0.92 }),
+    wall: std("#eef0ec", { roughness: 0.92, transparent: true }),
     wallExt: std("#e7e3da", { roughness: 0.95, transparent: true }),
     // white glazed wall tiles up to ~1.9 m (photos), 4 tiles per 1.2 m
     wallTile: worldMapped(std("#ffffff", { map: tileTexture("#f1f2f0", "#cfd3d3", 4, 31, 0.25), roughness: 0.22, transparent: true }), 1.2),
@@ -254,6 +293,16 @@ function createMaterials() {
     monitor: std("#22262b", { roughness: 0.3 }),
     yellow: std("#e8b923", { roughness: 0.45 }),
     grass: std("#7d9a5a", { roughness: 1 }),
+    // diorama: cut faces of the island (texture spans the full 7 m depth, see SITE)
+    soil: worldMapped(std("#ffffff", { map: soilTexture(), roughness: 1 }), 7),
+    // low section walls left standing when the roof + full walls fade (dollhouse cut)
+    wallCut: std("#e7e3da", { roughness: 0.95 }),
+    wallCap: std("#3c4045", { roughness: 0.8 }),
+    paint: std("#f2f2ee", { roughness: 0.6 }),
+    canopy: std("#5b7f86", { roughness: 0.45, metalness: 0.35 }),
+    tire: std("#202326", { roughness: 0.85 }),
+    carGlass: std("#25313b", { roughness: 0.08, metalness: 0.6 }),
+    vehicle: std("#ffffff", { roughness: 0.35, metalness: 0.25 }),
     asphalt: std("#5f6365", { roughness: 0.95 }),
     concrete: std("#bdb8ad", { roughness: 0.95 }),
     trunk: std("#6b4f36"),
@@ -284,5 +333,5 @@ export const mats = (): Mats => (cache ??= createMaterials());
 
 export const FADE_KEYS: MatKey[] = ["roof", "ceiling", "roofUnit", "ceilLight", "ceilPipe", "ceilDuct"];
 /** Perimeter walls (+ windows, door frames, wall fan) open up together with the roof → airy top view. */
-export const WALL_FADE_KEYS: MatKey[] = ["wallExt", "wallTile", "glass", "trim", "shutter", "fan"];
-export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "contact", "grass", "asphalt", "concrete", "yellow", "tvScreen", "led"]);
+export const WALL_FADE_KEYS: MatKey[] = ["wallExt", "wallTile", "glass", "trim", "shutter", "fan", "wall"];
+export const NO_SHADOW = new Set<MatKey>([...FADE_KEYS, "contact", "grass", "asphalt", "concrete", "yellow", "paint", "tvScreen", "led", "soil"]);

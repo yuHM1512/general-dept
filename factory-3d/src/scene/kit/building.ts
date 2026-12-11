@@ -16,6 +16,7 @@ import {
   edges,
 } from "../layout";
 import { fireExtinguisher } from "./props";
+import { buildDiorama } from "./site";
 
 type Rnd = () => number;
 type Opening = { a: number; b: number; h: number };
@@ -88,7 +89,23 @@ export function buildShell(b: Builder, rnd: Rnd) {
   wall(b, "wallExt", "x", A.z1, x1, A.x1, PARAPET_H, T);
   wall(b, "wallExt", "z", A.x1, A.z0, A.z1, PARAPET_H, T);
   // Annex partitions between rooms
-  for (const py of [339, 425, 529, 610]) wall(b, "wall", "x", Z(py), x1, A.x1, WALL_H, 0.15);
+  for (const py of [339, 425, 529, 610]) {
+    wall(b, "wall", "x", Z(py), x1, A.x1, WALL_H, 0.15);
+    wall(b, "wallCut", "x", Z(py), x1, A.x1, 1.25, 0.13);
+    wall(b, "wallCap", "x", Z(py), x1, A.x1, 1.3, 0.11);
+  }
+
+  // Low section walls (inside the full walls): stay when the roof + walls fade → dollhouse cut.
+  const CUT = 1.25;
+  for (const [mat, h, t] of [["wallCut", CUT, T - 0.02], ["wallCap", CUT + 0.05, T - 0.06]] as const) {
+    wall(b, mat, "x", z0, x0, x1, h, t, north);
+    wall(b, mat, "x", z1, x0, x1, h, t, south);
+    wall(b, mat, "z", x0, z0, z1, h, t);
+    wall(b, mat, "z", x1, z0, z1, h, t, annexDoors);
+    wall(b, mat, "x", A.z0, x1, A.x1, h, t);
+    wall(b, mat, "x", A.z1, x1, A.x1, h, t);
+    wall(b, mat, "z", A.x1, A.z0, A.z1, h, t);
+  }
 
   // Interior wainscot: glazed white tiles on the inside face of the outer walls
   const TH = 1.9;
@@ -181,7 +198,8 @@ export function buildRoof(b: Builder, rnd: Rnd) {
   for (const z of [-9.5, 4.5, 16.5]) b.box("ceilDuct", BUILDING.x, 3.75, z, BUILDING.w - 0.6, 0.08, 0.32);
 }
 
-export function buildExterior(b: Builder, rnd: Rnd) {
+export function buildExterior(b: Builder, rnd: Rnd, diorama = false) {
+  if (diorama) return buildDiorama(b, rnd);
   b.box("grass", 0, -0.12, 0, 900, 0.1, 900);
   b.box("concrete", 3, -0.06, 3, 118, 0.04, 70);
   // roads

@@ -112,6 +112,30 @@ export function machineStore(b: Builder, r: Rect, rnd: Rnd) {
   }
 }
 
+/** Roller conveyor + metal detector beside the packing tables (cartons run north to the forklift). */
+export function packConveyor(r: Rect) {
+  const { z0, z1 } = edges(r);
+  return { x: r.x - 1.35, za: z1 - 0.5, zb: z0 + 0.35, y: 0.78 };
+}
+function conveyor(b: Builder, r: Rect) {
+  const c = packConveyor(r);
+  const len = c.za - c.zb;
+  const zm = (c.za + c.zb) / 2;
+  b.shadow(c.x, zm, 1.0, len + 0.4);
+  for (const s of [-1, 1]) b.box("steel", c.x + s * 0.33, c.y - 0.02, zm, 0.05, 0.12, len);
+  for (let z = c.zb + 0.1; z < c.za; z += 0.14) b.cylX("alu", c.x, c.y - 0.05, z, 0.025, 0.62);
+  for (let z = c.zb + 0.2; z < c.za; z += 1.3) for (const s of [-1, 1]) b.on("steel", c.x + s * 0.3, 0, z, 0.05, c.y - 0.08, 0.05);
+  // metal detector tunnel (dò kim) with status light
+  const dz = c.zb + len * 0.55;
+  b.on("cabinet", c.x, c.y - 0.1, dz, 0.86, 0.62, 0.7);
+  b.on("machineDark", c.x, c.y - 0.1, dz, 0.9, 0.08, 0.72);
+  b.box("board", c.x + 0.44, c.y + 0.25, dz, 0.02, 0.3, 0.4);
+  b.on("steel", c.x + 0.25, c.y + 0.52, dz + 0.2, 0.03, 0.4, 0.03);
+  b.sph("led", c.x + 0.25, c.y + 0.95, dz + 0.2, 0.05);
+  // pallet waiting at the outfeed for the forklift
+  b.on("pallet", c.x, 0, c.zb - 0.95, 1.0, 0.14, 1.2);
+}
+
 const GARMENT = ["#2b2c31", "#3b4a63", "#7d6a4f", "#b9b2a5", "#5a3d3d", "#e5e1d8"];
 
 /**
@@ -119,6 +143,7 @@ const GARMENT = ["#2b2c31", "#3b4a63", "#7d6a4f", "#b9b2a5", "#5a3d3d", "#e5e1d8
  * standing operators, finished-goods trolleys / carton stacks at the far end.
  */
 export function finishing(b: Builder, r: Rect, rnd: Rnd, mode: "qc" | "pack" = "qc") {
+  if (mode === "pack") conveyor(b, r);
   const axis: Axis = r.w >= r.d ? "x" : "z";
   const along = axis === "x" ? r.w : r.d;
   const across = axis === "x" ? r.d : r.w;

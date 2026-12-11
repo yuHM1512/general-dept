@@ -79,7 +79,7 @@ export const GEOM: Record<string, THREE.BufferGeometry> = {
 for (const h of HUMANS) for (const [part, g] of Object.entries(h.parts)) GEOM[`hum:${h.name}:${part}`] = g!;
 
 /** Boxes that stay sharp: overhead / emissive / flat markings / UV-mapped screens, and slivers. */
-const NO_BEVEL = new Set<MatKey>([...FADE_KEYS, "contact", "yellow", "tvScreen", "led", "grass", "asphalt"]);
+const NO_BEVEL = new Set<MatKey>([...FADE_KEYS, "contact", "yellow", "paint", "tvScreen", "led", "grass", "asphalt", "concrete", "soil"]);
 const MIN_BEVEL_SIZE = 0.02;
 
 /** Materials that get a subtle per-instance shade variation (no two tables/cartons alike). */
