@@ -285,6 +285,11 @@ def health() -> dict:
     return {"status": "ok", "env": settings.app_env}
 
 
+def _resolve_target(target: int | None) -> int:
+    """Per-request target override from the dashboard filter; falls back to the saved target."""
+    return target if target else settings.target_salary_vnd
+
+
 def _persist_target_salary_vnd(value: int) -> None:
     env_path = BASE_DIR / ".env"
     key = "TARGET_SALARY_VND"
@@ -594,12 +599,14 @@ def preview_below_target_page(
     exclude_don_vi: str | None = Query(None, description="CSV, exact match"),
     exclude_department: str | None = Query(None, description="CSV, exact match"),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
     """
     A print-friendly, continuous preview (PDF-like) of employees below target.
     Intended to be opened from the dashboard modal via "Xem đầy đủ".
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view in ("year_avg", "year_sum"):
         month = None
@@ -633,7 +640,7 @@ def preview_below_target_page(
         base = select(func.count()).select_from(PayrollRow).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         base = _common_filters(base)
         total = int(session.exec(base).one() or 0)
@@ -649,7 +656,7 @@ def preview_below_target_page(
             .where(
                 PayrollRow.year == year,
                 PayrollRow.month == month,
-                PayrollRow.metric_vnd < settings.target_salary_vnd,
+                PayrollRow.metric_vnd < target_vnd,
             )
         )
         q = _common_filters(q)
@@ -681,7 +688,7 @@ def preview_below_target_page(
             .where(PayrollRow.year == year)
         )
         grouped = _common_filters(grouped)
-        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < settings.target_salary_vnd)
+        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < target_vnd)
         subq = grouped.subquery()
         total = int(session.exec(select(func.count()).select_from(subq)).one() or 0)
 
@@ -714,7 +721,7 @@ def preview_below_target_page(
                 PayrollRow.month,
                 PayrollRow.metric_vnd,
             )
-            .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+            .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
         )
         q = _common_filters(q)
         total = int(session.exec(select(func.count()).select_from(q.subquery())).one() or 0)
@@ -751,8 +758,8 @@ def preview_below_target_page(
             "now_year": datetime.utcnow().year,
             "year": year,
             "month": month,
-            "target_salary_vnd": settings.target_salary_vnd,
-            "target_salary_vnd_fmt": _fmt_vnd(settings.target_salary_vnd),
+            "target_salary_vnd": target_vnd,
+            "target_salary_vnd_fmt": _fmt_vnd(target_vnd),
             "scope_hint": _scope_hint(),
             "filters": {
                 "view": view,
@@ -3250,21 +3257,25 @@ def ingest_job_status(job_id: str, session: Session = Depends(get_session)) -> I
 def stats(
     year: int = Query(..., ge=2000, le=2100),
     month: int = Query(..., ge=1, le=12),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> StatsResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
-    stats_rows = month_stats(session, year=year, month=month, target_salary_vnd=settings.target_salary_vnd)
-    return StatsResponse(year=year, month=month, target_salary_vnd=settings.target_salary_vnd, stats=stats_rows)
+    stats_rows = month_stats(session, year=year, month=month, target_salary_vnd=target_vnd)
+    return StatsResponse(year=year, month=month, target_salary_vnd=target_vnd, stats=stats_rows)
 
 
 @app.get("/api/timeseries", response_model=TimeseriesResponse)
 def timeseries(
     year: int = Query(..., ge=2000, le=2100),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> TimeseriesResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
-    points = year_timeseries(session, year=year, target_salary_vnd=settings.target_salary_vnd)
-    return TimeseriesResponse(year=year, target_salary_vnd=settings.target_salary_vnd, points=points)
+    points = year_timeseries(session, year=year, target_salary_vnd=target_vnd)
+    return TimeseriesResponse(year=year, target_salary_vnd=target_vnd, points=points)
 
 
 @app.get("/api/insights", response_model=InsightsResponse)
@@ -3277,8 +3288,10 @@ def insights(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> InsightsResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3287,7 +3300,7 @@ def insights(
         session,
         year=year,
         month=month,
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         group_filter=group_name,
         co_so=co_so,
         don_vi=don_vi,
@@ -3298,7 +3311,7 @@ def insights(
     return InsightsResponse(
         year=year,
         month=month,
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         view=view,
         group_filter=group_name,
         by_group=by_group,
@@ -3516,8 +3529,10 @@ def below_target_count(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> BelowTargetCountResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3528,7 +3543,7 @@ def below_target_count(
         q = select(func.count(func.distinct(PayrollRow.manv))).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
         q = _apply_csv_in(q, PayrollRow.group_name, group_name)
@@ -3542,7 +3557,7 @@ def below_target_count(
             year=year,
             month=month,
             view="month",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             below_count=below,
         )
 
@@ -3552,7 +3567,7 @@ def below_target_count(
             PayrollRow.month.label("month"),
             func.count(func.distinct(PayrollRow.manv)).label("cnt"),
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     monthly = monthly.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     monthly = _apply_csv_in(monthly, PayrollRow.group_name, group_name)
@@ -3568,7 +3583,7 @@ def below_target_count(
         year=year,
         month=None,
         view="year_avg",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         below_count=below_total,
     )
 
@@ -3587,8 +3602,10 @@ def employees_below_target(
     hanging_only: bool = Query(False),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> EmployeeBelowTargetResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view in ("year_avg", "year_sum"):
         month = None
@@ -3603,7 +3620,7 @@ def employees_below_target(
         base = select(PayrollRow).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         base = base.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
         base = _apply_hanging_only(base, hanging_only=hanging_only)
@@ -3629,7 +3646,7 @@ def employees_below_target(
             .where(
                 PayrollRow.year == year,
                 PayrollRow.month == month,
-                PayrollRow.metric_vnd < settings.target_salary_vnd,
+                PayrollRow.metric_vnd < target_vnd,
             )
         )
         q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
@@ -3661,7 +3678,7 @@ def employees_below_target(
             year=year,
             month=month,
             view="month",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             total=total,
             limit=limit,
             offset=offset,
@@ -3690,7 +3707,7 @@ def employees_below_target(
             grouped = grouped.where(~func.trim(PayrollRow.don_vi).in_(ex_dv))
         if ex_dep:
             grouped = grouped.where(~func.trim(PayrollRow.department).in_(ex_dep))
-        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < settings.target_salary_vnd)
+        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < target_vnd)
         subq = grouped.subquery()
         total = int(session.exec(select(func.count()).select_from(subq)).one() or 0)
         page = session.exec(
@@ -3714,7 +3731,7 @@ def employees_below_target(
             year=year,
             month=None,
             view="year_avg",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             total=total,
             limit=limit,
             offset=offset,
@@ -3731,7 +3748,7 @@ def employees_below_target(
             PayrollRow.month,
             PayrollRow.metric_vnd,
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     q = _apply_hanging_only(q, hanging_only=hanging_only)
@@ -3762,7 +3779,7 @@ def employees_below_target(
         year=year,
         month=None,
         view="year_sum",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         total=total,
         limit=limit,
         offset=offset,
@@ -3804,6 +3821,7 @@ def below_target_breakdown(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> BelowTargetBreakdownResponse:
     """
@@ -3816,6 +3834,7 @@ def below_target_breakdown(
     - view=year_avg (month=None): average monthly distinct employees below target
     Sparkline always shows month-by-month counts within the selected year.
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3832,7 +3851,7 @@ def below_target_breakdown(
             func.trim(PayrollRow.department).label("department"),
             func.count(func.distinct(PayrollRow.manv)).label("cnt"),
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     q = _apply_hanging_only(q, hanging_only=hanging_only)
@@ -3851,7 +3870,7 @@ def below_target_breakdown(
             year=year,
             month=month,
             view=view if month is not None else "year_avg",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             mode="department" if don_vi else "don_vi",
             months=[],
             total=0,
@@ -3958,7 +3977,7 @@ def below_target_breakdown(
         year=year,
         month=month,
         view="month" if month is not None else "year_avg",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         mode=donut_mode,
         months=months,
         total=total,
@@ -4397,6 +4416,7 @@ def export_below_target_excel(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ):
     """
@@ -4405,6 +4425,7 @@ def export_below_target_excel(
     - If month is provided: rows are employee-month for that month
     - If month is None: rows are employee-month across the whole year (sum-of-months view)
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
 
     dept_lc = func.lower(PayrollRow.department)
@@ -4417,7 +4438,7 @@ def export_below_target_excel(
             PayrollRow.month,
             PayrollRow.metric_vnd,
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
         .where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     )
     if month is not None:

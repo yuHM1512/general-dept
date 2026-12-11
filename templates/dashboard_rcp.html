@@ -70,9 +70,22 @@
         </div>
         </div>
 
-        <div class="mt-5 flex items-center justify-between gap-4">
-          <div class="text-sm text-on-surface-variant min-h-[20px]">
-            <span id="loadStatus"></span>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Mục tiêu lương">
+              <span class="text-sm font-semibold text-on-surface">Mục tiêu</span>
+              <button id="targetSavedBtn" type="button" role="radio" class="px-4 py-2.5 rounded-xl text-sm font-bold transition-all">
+                Đã nhập · <span class="tabular-nums">{{ target_salary_vnd_fmt }}</span>
+              </button>
+              <div id="targetCustomWrap" role="radio" class="inline-flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-xl text-sm font-bold transition-all cursor-pointer">
+                Tự nhập
+                <input id="targetCustomInput" type="text" inputmode="numeric" autocomplete="off" aria-label="Mục tiêu tự nhập (VND)"
+                       class="w-32 rounded-lg bg-surface-container-lowest text-on-surface border-0 px-3 py-1.5 text-right tabular-nums font-semibold focus:ring-2 focus:ring-primary/40" value="6.600.000" />
+              </div>
+            </div>
+            <div class="text-sm text-on-surface-variant min-h-[20px]">
+              <span id="loadStatus"></span>
+            </div>
           </div>
           <div class="flex items-center gap-3">
             <button id="exportExcelBtn" type="button" class="px-5 py-3 rounded-xl font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all inline-flex items-center gap-2">
@@ -110,7 +123,7 @@
         <span class="text-xs font-semibold uppercase tracking-widest text-on-surface-variant" style="letter-spacing:0.12em">Tỉ lệ đạt vs mục tiêu</span>
         <div class="mt-3 text-4xl font-extrabold tracking-tighter tabular-nums" id="kpiRatio">—</div>
       </div>
-      <div class="mt-4 text-sm text-on-surface-variant" id="kpiRatioNote">So với mục tiêu 5.600.000 VND</div>
+      <div class="mt-4 text-sm text-on-surface-variant" id="kpiRatioNote">So với mục tiêu {{ target_salary_vnd_fmt }} VND</div>
     </div>
 
     <div class="bg-surface-container-lowest p-6 rounded-xl shadow-sm flex flex-col justify-between">
@@ -437,7 +450,12 @@
   const fullGroupLabel = (label) => (label === "VSCN" ? "Vệ sinh công nghiệp" : label);
 
   const targetEl = document.getElementById("targetBox");
-  const TARGET = Number(targetEl?.dataset?.target || targetEl?.textContent || 0);
+  // Mục tiêu đã lưu (nhập ở trang cấu hình RCP); TARGET là mục tiêu đang áp dụng cho bộ lọc dashboard.
+  const SAVED_TARGET = Number(targetEl?.dataset?.target || targetEl?.textContent || 0);
+  const DEFAULT_CUSTOM_TARGET = 6600000;
+  let targetMode = "custom"; // "saved" | "custom" — mặc định áp dụng mục tiêu tự nhập 6.600.000
+  let customTarget = DEFAULT_CUSTOM_TARGET;
+  let TARGET = SAVED_TARGET;
   const TARGET_COLOR = "#FF8C00";
 
   let mixedChart;
@@ -473,6 +491,90 @@
 
   function applyHangingOnly(params) {
     if (hangingOnly) params.set("hanging_only", "1");
+    // Every target-based request goes through here, so the active target travels with it.
+    if (targetMode === "custom") params.set("target", String(TARGET));
+  }
+
+  const fmtVndDots = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(Number(n || 0)));
+  const parseVndInput = (raw) => Number(String(raw || "").replace(/[^\d]/g, "")) || 0;
+
+  function syncTargetButtons() {
+    const on = "bg-primary text-on-primary shadow-sm";
+    const off = "bg-surface-container-low text-primary hover:bg-surface-container-high";
+    const savedBtn = document.getElementById("targetSavedBtn");
+    const customWrap = document.getElementById("targetCustomWrap");
+    if (savedBtn) {
+      savedBtn.className = `px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${targetMode === "saved" ? on : off}`;
+      savedBtn.setAttribute("aria-checked", String(targetMode === "saved"));
+    }
+    if (customWrap) {
+      customWrap.className = `inline-flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${targetMode === "custom" ? on : off}`;
+      customWrap.setAttribute("aria-checked", String(targetMode === "custom"));
+    }
+    TARGET = targetMode === "custom" ? customTarget : SAVED_TARGET;
+  }
+
+  function setupTargetFilter() {
+    try {
+      const savedMode = localStorage.getItem("rcp_target_mode");
+      const savedCustom = Number(localStorage.getItem("rcp_target_custom") || 0);
+      if (savedMode === "custom" || savedMode === "saved") targetMode = savedMode;
+      if (savedCustom > 0) customTarget = savedCustom;
+    } catch (e) {}
+    const input = document.getElementById("targetCustomInput");
+    if (input) input.value = fmtVndDots(customTarget);
+    syncTargetButtons();
+
+    const persist = () => {
+      try {
+        localStorage.setItem("rcp_target_mode", targetMode);
+        localStorage.setItem("rcp_target_custom", String(customTarget));
+      } catch (e) {}
+    };
+    const selectMode = (mode) => {
+      if (targetMode === mode) return;
+      targetMode = mode;
+      syncTargetButtons();
+      persist();
+      loadStats();
+    };
+    const commitCustom = () => {
+      const v = parseVndInput(input?.value);
+      if (!v) {
+        if (input) input.value = fmtVndDots(customTarget); // invalid -> revert
+        return;
+      }
+      if (input) input.value = fmtVndDots(v);
+      const changed = v !== customTarget;
+      customTarget = v;
+      if (targetMode !== "custom") {
+        selectMode("custom");
+      } else if (changed) {
+        syncTargetButtons();
+        persist();
+        loadStats();
+      }
+    };
+
+    document.getElementById("targetSavedBtn")?.addEventListener("click", () => selectMode("saved"));
+    // Clicking anywhere on the custom chip (including its input) activates the custom target.
+    document.getElementById("targetCustomWrap")?.addEventListener("click", (e) => {
+      selectMode("custom");
+      if (e.target !== input) input?.focus();
+    });
+    input?.addEventListener("focus", () => input.select());
+    input?.addEventListener("input", () => {
+      // Live thousands separators while typing
+      const v = parseVndInput(input.value);
+      input.value = v ? fmtVndDots(v) : "";
+    });
+    input?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+    input?.addEventListener("change", commitCustom);
   }
 
   function syncHangingOnlyBtn() {
@@ -555,7 +657,7 @@
       ratioEl.textContent = `${ratio.toFixed(1)}%`;
       ratioEl.className = `mt-4 text-5xl font-extrabold tracking-tighter tabular-nums ${ok ? "text-secondary" : "text-error"}`;
     }
-    if (ratioNoteEl) ratioNoteEl.textContent = ok ? "Đạt / vượt mục tiêu" : "Chưa đạt mục tiêu";
+    if (ratioNoteEl) ratioNoteEl.textContent = `${ok ? "Đạt / vượt" : "Chưa đạt"} mục tiêu ${fmtVnd(TARGET)} VND`;
   }
 
   function renderComboList(listEl, items, onPick) {
@@ -1825,6 +1927,7 @@
       hangingOnly = (localStorage.getItem("rcp_hanging_only") || "") === "1";
     } catch (e) {}
     syncHangingOnlyBtn();
+    setupTargetFilter();
     document.getElementById("hangingOnlyBtn")?.addEventListener("click", async () => {
       hangingOnly = !hangingOnly;
       try {
