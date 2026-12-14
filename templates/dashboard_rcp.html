@@ -157,7 +157,10 @@
           </div>
           <p class="text-sm text-on-surface-variant">Số CN có bù đủ lương tối thiểu / tổng CN xuất hiện trong tháng</p>
         </div>
-        <span class="material-symbols-outlined text-secondary text-3xl">monitoring</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="bu-luong" title="Tải Excel: Tỷ lệ CN nhận bù lương (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-secondary text-3xl">monitoring</span>
+        </div>
       </div>
       <div style="height:280px;">
         <canvas id="buLuongChart"></canvas>
@@ -168,7 +171,10 @@
         <div class="inline-flex items-center px-6 py-3 rounded-xl font-extrabold bg-secondary text-on-secondary shadow-sm">
           Bảng bù lương
         </div>
-        <span class="material-symbols-outlined text-secondary text-3xl">table_chart</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="bu-luong" title="Tải Excel: Bảng bù lương (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-secondary text-3xl">table_chart</span>
+        </div>
       </div>
       <div class="bg-surface overflow-auto flex-1 rounded-xl">
         <table class="w-full text-sm" id="buLuongTable" style="table-layout:fixed;">
@@ -215,7 +221,10 @@
             </span>
           </div>
         </div>
-        <span class="material-symbols-outlined text-primary text-3xl">bar_chart</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="theo-nhom" title="Tải Excel: Bình quân lương theo nhóm (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-primary text-3xl">bar_chart</span>
+        </div>
       </div>
       <div class="flex-1 min-h-[320px]">
         <canvas id="mixedChart"></canvas>
@@ -227,7 +236,10 @@
         <div class="inline-flex items-center px-6 py-3 rounded-xl text-on-primary font-extrabold editorial-gradient shadow-sm">
           Insight theo nhóm
         </div>
-        <span class="material-symbols-outlined text-tertiary text-3xl">table_chart</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="theo-nhom" title="Tải Excel: Insight theo nhóm (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-tertiary text-3xl">table_chart</span>
+        </div>
       </div>
       <div class="bg-surface overflow-x-auto flex-1 rounded-xl">
         <table class="w-full text-sm table-fixed">
@@ -262,15 +274,21 @@
           </span>
         </div>
       </div>
-      <span class="material-symbols-outlined text-primary text-3xl">show_chart</span>
+      <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="theo-thang" title="Tải Excel: Bình quân lương theo tháng (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-primary text-3xl">show_chart</span>
+        </div>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
       <div class="lg:col-span-7 h-[360px]">
         <canvas id="monthTrendChart"></canvas>
       </div>
       <div class="lg:col-span-5 h-[360px] bg-surface-container-low rounded-xl p-6 overflow-auto">
-        <div class="text-xs font-semibold tracking-widest text-on-surface-variant uppercase mb-4">
-          Bảng theo tháng
+        <div class="flex items-center justify-between gap-3 mb-4">
+          <div class="text-xs font-semibold tracking-widest text-on-surface-variant uppercase">
+            Bảng theo tháng
+          </div>
+          <button type="button" data-export="theo-thang" title="Tải Excel: Bảng theo tháng (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
         </div>
         <table class="w-full text-sm">
           <thead class="text-xs uppercase tracking-widest text-on-surface-variant">
@@ -296,7 +314,10 @@
           </div>
           <div class="text-sm text-on-surface-variant" id="belowDonutSubtitle">—</div>
         </div>
-        <span class="material-symbols-outlined text-primary text-3xl">donut_large</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="khong-dat" title="Tải Excel: Nhân sự không đạt theo đơn vị/bộ phận (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-primary text-3xl">donut_large</span>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center flex-1">
@@ -312,7 +333,10 @@
         <div class="inline-flex items-center px-6 py-3 rounded-xl text-on-primary font-extrabold editorial-gradient shadow-sm">
           Bảng không đạt (Đơn vị / Bộ phận)
         </div>
-        <span class="material-symbols-outlined text-tertiary text-3xl">table_rows</span>
+        <div class="flex items-center gap-3 shrink-0">
+          <button type="button" data-export="khong-dat" title="Tải Excel: Bảng không đạt (tổng hợp + chi tiết nhân viên)" class="rcp-xlsx-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-surface-container-low text-secondary hover:bg-surface-container-high transition-all whitespace-nowrap"><span class="material-symbols-outlined" style="font-size:18px">download</span>Excel</button>
+          <span class="material-symbols-outlined text-tertiary text-3xl">table_rows</span>
+        </div>
       </div>
       <div class="bg-surface overflow-auto flex-1 rounded-xl ring-1 ring-outline-variant/20">
         <table class="w-full text-sm">
@@ -497,6 +521,52 @@
 
   const fmtVndDots = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(Number(n || 0)));
   const parseVndInput = (raw) => Number(String(raw || "").replace(/[^\d]/g, "")) || 0;
+
+  // ---------- Xuất Excel theo từng chart / bảng ----------
+  // Params mirror the API each chart/table loads from, so the file matches what is on screen.
+  function buildExportParams(section) {
+    const year = parseInt(document.getElementById("yearInput").value, 10);
+    const monthRaw = document.getElementById("monthSelect").value;
+    const month = monthRaw === "all" ? null : parseInt(monthRaw, 10);
+    const params = new URLSearchParams({ year: String(year) });
+    const donVi = setToCsv(selectedDonVi);
+    const dept = setToCsv(selectedDept);
+    if (section === "bu-luong") {
+      // /api/bu-luong-ratio chỉ lọc năm / tháng / đơn vị / bộ phận
+      if (month !== null) params.set("month", String(month));
+      if (donVi) params.set("don_vi", donVi);
+      if (dept) params.set("department", dept);
+      return params;
+    }
+    if (month !== null && section !== "theo-thang") params.set("month", String(month));
+    const groupCsv = setToCsv(selectedGroups);
+    const coSo = selectedValue("coSoInput", optionsCoSo);
+    if (groupCsv) params.set("group_name", groupCsv);
+    if (coSo) params.set("co_so", coSo);
+    if (donVi) params.set("don_vi", donVi);
+    if (dept) params.set("department", dept);
+    applyHangingOnly(params);
+    return params;
+  }
+
+  function setupSectionExports() {
+    document.querySelectorAll("button[data-export]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const section = btn.dataset.export;
+        const url = `/api/export/rcp/${section}.xlsx?${buildExportParams(section).toString()}`;
+        const status = document.getElementById("loadStatus");
+        if (status) status.textContent = "Đang tạo file Excel...";
+        btn.disabled = true;
+        btn.classList.add("opacity-60");
+        window.location.href = url;
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.classList.remove("opacity-60");
+          if (status && status.textContent === "Đang tạo file Excel...") status.textContent = "";
+        }, 2500);
+      });
+    });
+  }
 
   function syncTargetButtons() {
     const on = "bg-primary text-on-primary shadow-sm";
@@ -1928,6 +1998,7 @@
     } catch (e) {}
     syncHangingOnlyBtn();
     setupTargetFilter();
+    setupSectionExports();
     document.getElementById("hangingOnlyBtn")?.addEventListener("click", async () => {
       hangingOnly = !hangingOnly;
       try {

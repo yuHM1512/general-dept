@@ -45,6 +45,7 @@ from app.ldnt.routes import router as ldnt_router
 from app.check_cong.routes import router as check_cong_router
 from app.hdkp.routes import router as hdkp_router
 from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
+from app.rcp_export.routes import router as rcp_export_router
 from app.schemas import (
     IngestJobResponse,
     IngestJobStatus,
@@ -222,6 +223,7 @@ app.include_router(ldnt_router)
 app.include_router(check_cong_router)
 app.include_router(hdkp_router)
 app.include_router(output_compare_router)
+app.include_router(rcp_export_router)
 
 
 def _ensure_no_active_ingest(session: Session) -> None:
@@ -4479,7 +4481,10 @@ def export_below_target_excel(
         )
 
     # Formatting
+    ws.sheet_view.showGridLines = False
     ws.freeze_panes = "A2"
+    if ws.max_row > 1:
+        ws.auto_filter.ref = f"A1:F{ws.max_row}"
     ws.column_dimensions["A"].width = 28
     ws.column_dimensions["B"].width = 14
     ws.column_dimensions["C"].width = 10
