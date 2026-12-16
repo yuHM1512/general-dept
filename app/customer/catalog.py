@@ -44,8 +44,9 @@ DON_VI: tuple[DonVi, ...] = (
 DON_VI_BY_MA = {dv.ma: dv for dv in DON_VI}
 
 
-# Tên chủ đề cũng là phần đầu của mã phiếu.
-CHU_DE = ("5S", "Kỹ thuật", "Chất lượng", "Chuyền treo")
+# Tên chủ đề (cũng là phần đầu của mã phiếu) -> tên tiếng Anh.
+# Chỉ dùng khi bảng customer_chu_de còn trống; sau đó admin quản lý ở /customer/cai-dat.
+CHU_DE_MAC_DINH = {"5S": "", "Kỹ thuật": "Technical", "Chất lượng": "Quality", "Chuyền treo": "Hanging line"}
 
 # Đơn vị thực hiện hành động khắc phục: toàn công ty, không chỉ xí nghiệp phát sinh vấn đề.
 DON_VI_THUC_HIEN = (
@@ -76,9 +77,6 @@ _TIENG_ANH = {
     "Khu vực Bảo trì": "Maintenance area",
     "Kho nguyên phụ liệu": "Fabric & accessories warehouse",
     "Kho thành phẩm": "Finished goods warehouse",
-    "Kỹ thuật": "Technical",
-    "Chất lượng": "Quality",
-    "Chuyền treo": "Hanging line",
     "Chưa thực hiện": "Not started",
     "Đang thực hiện": "In progress",
     "Hoàn thành": "Completed",

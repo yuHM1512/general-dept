@@ -49,6 +49,25 @@ class KhachHangOut(BaseModel):
     active: bool
 
 
+class ChuDeIn(BaseModel):
+    ten: str = Field(max_length=200)
+    ten_en: str = Field(default="", max_length=200)
+
+
+class ChuDeUpdate(BaseModel):
+    """Chỉ gửi trường cần đổi. Không cho đổi tên tiếng Việt vì mã phiếu cũ đã chứa tên này."""
+
+    active: bool | None = None
+    ten_en: str | None = Field(default=None, max_length=200)
+
+
+class ChuDeOut(BaseModel):
+    id: int
+    ten: str
+    ten_en: str
+    active: bool
+
+
 class NguoiNhanOut(BaseModel):
     ma_nv: str
     ho_ten: str

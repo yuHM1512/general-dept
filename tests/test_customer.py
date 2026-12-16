@@ -50,13 +50,15 @@ class CustomerTest(unittest.TestCase):
         from sqlmodel import Session
 
         from app.customer import service
-        from app.customer.models import CustomerCaiDat, CustomerNguoiNhan, CustomerPhieu
+        from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerNguoiNhan, CustomerPhieu
 
         with Session(self.engine) as session:
             session.exec(delete(CustomerPhieu))
             session.exec(delete(CustomerNguoiNhan))
             session.exec(delete(CustomerCaiDat))
+            session.exec(delete(CustomerChuDe))
             session.commit()
+        service.seed_danh_muc(self.engine)
         service._rate_hits.clear()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -108,6 +110,8 @@ class CustomerTest(unittest.TestCase):
             "/api/customer/cai-dat": {"json": {"gui_email": True}},
             "/api/customer/khach-hang": {"json": {"ten": "X"}},
             "/api/customer/khach-hang/{khach_hang_id}": {"json": {"active": False}},
+            "/api/customer/chu-de": {"json": {"ten": "X"}},
+            "/api/customer/chu-de/{chu_de_id}": {"json": {"active": False}},
             "/api/customer/nguoi-nhan": {"json": {"chu_de": "5S", "don_vi": "XNM2", "ma_nv": "G2", "nhan": True}},
         }
         guest, staff, closed = self.client(), self.client("G2"), 0
@@ -116,21 +120,21 @@ class CustomerTest(unittest.TestCase):
                 key = (method, route.path)
                 if key in guest_allowed:
                     continue
-                url = route.path.format(phieu_id=1, khach_hang_id=1, name="a.png") if "{" in route.path else route.path
+                url = route.path.format(phieu_id=1, khach_hang_id=1, chu_de_id=1, name="a.png") if "{" in route.path else route.path
                 kwargs = valid.get(route.path, {}) if method in {"POST", "PUT", "PATCH"} else {"params": {"chu_de": "5S", "don_vi": "XNM2"}}
                 with self.subTest(key):
                     closed += 1
                     self.assertIn(guest.request(method, url, **kwargs).status_code, {303, 401})
                     if key not in staff_allowed:
                         self.assertEqual(staff.request(method, url, **kwargs).status_code, 403)
-        self.assertGreaterEqual(closed, 12)
+        self.assertGreaterEqual(closed, 16)
 
     def test_customer_pages_are_bilingual(self) -> None:
-        from app.customer.catalog import CHU_DE, DON_VI, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
+        from app.customer.catalog import DON_VI, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
 
-        shown = {*CHU_DE, *TRANG_THAI.values(), *DON_VI_THUC_HIEN, *(k for dv in DON_VI for k in dv.khu_vuc)}
+        shown = {*TRANG_THAI.values(), *DON_VI_THUC_HIEN, *(k for dv in DON_VI for k in dv.khu_vuc)}
         # Tên riêng / mã, hiển thị nguyên văn
-        self.assertEqual(shown - TIENG_ANH.keys(), {"5S", "Lab", "Ban Tổng Bảo", *(dv.ten for dv in DON_VI)})
+        self.assertEqual(shown - TIENG_ANH.keys(), {"Lab", "Ban Tổng Bảo", *(dv.ten for dv in DON_VI)})
         self.assertEqual(TIENG_ANH["Tổ May 4/2"], "Sewing line 4/2")
         self.assertIn("/ Please select a topic.", self.submit(chu_de="").json()["detail"])
         self.assertIn(" - Tổ May 4/2 - ", self.submit().json()["ma_phieu"])     # mã phiếu giữ tiếng Việt
@@ -163,6 +167,52 @@ class CustomerTest(unittest.TestCase):
         self.assertEqual(self.client("G2").delete(f"{url}/{row['id']}").status_code, 403)
         self.assertEqual(admin.delete(f"{url}/{row['id']}").status_code, 200)
         self.assertNotIn("KH MỚI", {r["ten"] for r in admin.get(url).json()})
+
+    def test_admin_manages_topics(self) -> None:
+        url = "/api/customer/chu-de"
+        admin, guest = self.client("AD"), self.client()
+        rows = {r["ten"]: r for r in admin.get(url).json()}
+        self.assertEqual(list(rows), ["5S", "Kỹ thuật", "Chất lượng", "Chuyền treo"])
+
+        def in_form(ten):
+            return f'name="chu_de" value="{ten}"' in guest.get("/customer").text
+
+        # Thêm: hiện ngay trên phiếu, gửi được, cấu hình người nhận được
+        new = admin.post(url, json={"ten": " An  toàn ", "ten_en": "Safety"}).json()
+        self.assertEqual(new["ten"], "An toàn")
+        self.assertEqual(admin.post(url, json={"ten": "AN TOÀN"}).status_code, 409)
+        self.assertEqual(admin.post(url, json={"ten": " "}).status_code, 422)
+        self.assertEqual(admin.post(url, json={"ten": "x" * 31}).status_code, 422)
+        self.assertTrue(in_form("An toàn"))
+        self.assertIn("Safety", guest.get("/customer").text)
+        nhan = {"chu_de": "An toàn", "don_vi": "XNM2", "ma_nv": "KD", "nhan": True}
+        self.assertEqual(admin.put("/api/customer/nguoi-nhan", json=nhan).status_code, 200)
+
+        # Ẩn: mất khỏi phiếu, form mở sẵn cũng không gửi được; sửa tiếng Anh không làm hiện lại
+        self.assertTrue(self.submit(chu_de="An toàn").json()["ma_phieu"].startswith("An toàn - "))
+        self.assertFalse(admin.patch(f"{url}/{new['id']}", json={"active": False}).json()["active"])
+        self.assertEqual(
+            admin.patch(f"{url}/{new['id']}", json={"ten_en": "Work safety"}).json(),
+            {"id": new["id"], "ten": "An toàn", "ten_en": "Work safety", "active": False},
+        )
+        self.assertFalse(in_form("An toàn"))
+        self.assertIn("no longer available", self.submit(chu_de="An toàn").json()["detail"])
+        self.assertIn("Work safety", guest.get("/customer/theo-doi").text)
+
+        # Xoá: chỉ khi chưa có phiếu, kèm cấu hình người nhận của nó
+        self.assertEqual(admin.delete(f"{url}/{new['id']}").status_code, 409)
+        admin.delete(f"/api/customer/phieu/{admin.get('/api/customer/phieu').json()[0]['id']}")
+        self.assertEqual(admin.delete(f"{url}/{new['id']}").status_code, 200)
+        admin.post(url, json={"ten": "An toàn"})
+        people = admin.get("/api/customer/nguoi-nhan", params={"chu_de": "An toàn", "don_vi": "XNM2"}).json()
+        self.assertFalse(next(p for p in people if p["ma_nv"] == "KD")["nhan"])
+
+        # Luôn còn ít nhất một chủ đề trên phiếu
+        *others, last = admin.get(url).json()
+        for row in others:
+            self.assertEqual(admin.patch(f"{url}/{row['id']}", json={"active": False}).status_code, 200)
+        self.assertEqual(admin.patch(f"{url}/{last['id']}", json={"active": False}).status_code, 409)
+        self.assertEqual(admin.delete(f"{url}/{last['id']}").status_code, 409)
 
     def test_concurrent_submits_get_distinct_codes(self) -> None:
         with ThreadPoolExecutor(8) as pool:

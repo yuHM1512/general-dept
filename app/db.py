@@ -39,8 +39,8 @@ def create_db_and_tables() -> None:
     sync_tieu_chi_guidance(engine)
     from app.pccc.seed import sync_master_data as sync_pccc_master_data
     sync_pccc_master_data(engine)
-    from app.customer.service import seed_khach_hang
-    seed_khach_hang(engine)
+    from app.customer.service import seed_danh_muc
+    seed_danh_muc(engine)
 
 
 def _apply_rename_migrations() -> None:
