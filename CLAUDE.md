@@ -118,6 +118,7 @@ Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi st
 - Đường dẫn mở (khai báo + xem): `is_public()` trong `routes.py`; mọi thao tác sửa qua middleware đăng nhập.
 - Đơn vị / khu vực / chủ đề / đơn vị thực hiện: hằng số trong `catalog.py`. Danh mục khách hàng: bảng `customer_khach_hang`, khởi tạo từ `KHACH_HANG_MAC_DINH`, sau đó admin quản lý ở `/customer/cai-dat`.
 - Phiếu khai báo và dashboard hiển thị song ngữ Việt / Anh. Tên tiếng Anh của danh mục ở `catalog.TIENG_ANH` (thêm khu vực/chủ đề mới phải thêm ở đây); nhãn giao diện qua `templates/customer/_bi.html` và hàm `bi()` trong `theo_doi.html`. DB, mã phiếu luôn lưu tiếng Việt.
+- Phiếu khai báo chủ yếu dùng trên điện thoại: kiểm tra ở khổ 390px trước. Dưới 640px, `Customer.combobox` mở thành bảng toàn màn hình (`.combo-panel` trong `_layout.html`).
 - Cập nhật phiếu: mọi tài khoản đã đăng nhập. Hoàn thành thì khoá trạng thái, chỉ admin mở lại hoặc xoá phiếu (`service.set_trang_thai`).
 - Email mặc định **tắt**, admin bật ở `/customer/cai-dat` (`customer_cai_dat.gui_email`). Khi bật: gửi nền sau khi lưu phiếu, dùng chung SMTP với `audit_reminders.py`; người nhận mặc định trong `service._default_recipient`.
 - Ảnh lưu ở `data/uploads/customer/<id phiếu>/` (không nằm trong `/static`), xem qua API.
