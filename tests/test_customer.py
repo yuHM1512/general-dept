@@ -93,6 +93,38 @@ class CustomerTest(unittest.TestCase):
         self.assertEqual(guest.post(f"{url}/xu-ly", data={"trang_thai": "HOAN_THANH"}).status_code, 401)
         self.assertEqual(guest.delete(url).status_code, 401)
 
+    def test_every_route_is_closed_unless_listed(self) -> None:
+        """Route mới mặc định phải đóng với khách; phần cài đặt đóng với cả nhân viên thường."""
+        from app.customer.routes import router
+
+        guest_allowed = {
+            ("GET", "/customer"), ("GET", "/customer/"), ("POST", "/customer/phieu"), ("GET", "/customer/theo-doi"),
+            ("GET", "/api/customer/phieu"), ("GET", "/api/customer/phieu/{phieu_id}/anh/{name}"),
+        }
+        staff_allowed = {
+            ("PATCH", "/api/customer/phieu/{phieu_id}/trang-thai"), ("POST", "/api/customer/phieu/{phieu_id}/xu-ly"),
+        }
+        valid = {
+            "/api/customer/cai-dat": {"json": {"gui_email": True}},
+            "/api/customer/khach-hang": {"json": {"ten": "X"}},
+            "/api/customer/khach-hang/{khach_hang_id}": {"json": {"active": False}},
+            "/api/customer/nguoi-nhan": {"json": {"chu_de": "5S", "don_vi": "XNM2", "ma_nv": "G2", "nhan": True}},
+        }
+        guest, staff, closed = self.client(), self.client("G2"), 0
+        for route in router.routes:
+            for method in route.methods - {"HEAD"}:
+                key = (method, route.path)
+                if key in guest_allowed:
+                    continue
+                url = route.path.format(phieu_id=1, khach_hang_id=1, name="a.png") if "{" in route.path else route.path
+                kwargs = valid.get(route.path, {}) if method in {"POST", "PUT", "PATCH"} else {"params": {"chu_de": "5S", "don_vi": "XNM2"}}
+                with self.subTest(key):
+                    closed += 1
+                    self.assertIn(guest.request(method, url, **kwargs).status_code, {303, 401})
+                    if key not in staff_allowed:
+                        self.assertEqual(staff.request(method, url, **kwargs).status_code, 403)
+        self.assertGreaterEqual(closed, 12)
+
     def test_submit_numbers_and_validation(self) -> None:
         first, second = self.submit(), self.submit()
         self.assertEqual(first.status_code, 201, first.text)
