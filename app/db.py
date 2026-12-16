@@ -270,6 +270,13 @@ def _apply_light_migrations() -> None:
             if "updated_by" not in cols:
                 conn.execute(text("ALTER TABLE audit_5s_hdkp ADD COLUMN updated_by VARCHAR(16) NOT NULL DEFAULT ''"))
 
+        # Ảnh minh chứng khắc phục cho HĐKP (5S + IA)
+        for table in ("audit_5s_hdkp", "ia_cap"):
+            if table in insp.get_table_names():
+                cols = {c["name"] for c in insp.get_columns(table)}
+                if "hinh_anh_minh_chung" not in cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS hinh_anh_minh_chung TEXT"))
+
         # Add employee settings columns if missing
         if "general_employees" in insp.get_table_names():
             cols = {c["name"] for c in insp.get_columns("general_employees")}

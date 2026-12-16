@@ -47,6 +47,7 @@ from app.hdkp.routes import router as hdkp_router
 from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
 from app.rcp_export.routes import router as rcp_export_router
 from app.schemas import (
+    HdkpEvidenceResponse,
     IngestJobResponse,
     IngestJobStatus,
     FilterOptionsResponse,
@@ -1046,18 +1047,88 @@ async def _save_ia_note_images(
 
 
 def _delete_audit_note_files(urls: list[str]) -> None:
-    base = (static_dir / "audit_notes").resolve()
+    bases = [(static_dir / folder).resolve() for folder in ("audit_notes", "ia_notes")]
     for url in urls:
-        if not url.startswith("/static/audit_notes/"):
+        if not url.startswith(("/static/audit_notes/", "/static/ia_notes/")):
             continue
         rel = url.removeprefix("/static/")
         path = (static_dir / rel).resolve()
-        try:
-            path.relative_to(base)
-        except ValueError:
+        if not any(path.is_relative_to(base) for base in bases):
             continue
         if path.exists() and path.is_file():
             path.unlink()
+
+
+_HDKP_EVIDENCE_MAX_FILES = 10
+_HDKP_EVIDENCE_MAX_BYTES = 8 * 1024 * 1024
+
+
+async def _update_hdkp_evidence(
+    session: Session,
+    record: AuditHdkp | IaCap,
+    folder: str,
+    keep_images: str,
+    files: list[UploadFile],
+) -> list[str]:
+    """Replace the evidence photos of one HĐKP. Rejects bad files instead of silently dropping them."""
+    current = _ia_note_image_urls(record.hinh_anh_minh_chung)
+    try:
+        requested = json.loads(keep_images or "[]")
+    except json.JSONDecodeError:
+        requested = None
+    if not isinstance(requested, list):
+        raise HTTPException(status_code=422, detail="Danh sách ảnh giữ lại không hợp lệ.")
+    kept = [url for url in current if url in requested]
+
+    if len(kept) + len(files) > _HDKP_EVIDENCE_MAX_FILES:
+        raise HTTPException(
+            status_code=422, detail=f"Chỉ lưu được tối đa {_HDKP_EVIDENCE_MAX_FILES} ảnh minh chứng."
+        )
+
+    # Validate every file before writing any of them.
+    pending: list[tuple[str, bytes]] = []
+    for file in files:
+        name = file.filename or "ảnh"
+        suffix = Path(name).suffix.lower()
+        content_type = (file.content_type or "").lower()
+        if suffix not in _AUDIT_NOTE_IMAGE_EXTS or (content_type and not content_type.startswith("image/")):
+            raise HTTPException(status_code=422, detail=f"{name}: chỉ nhận ảnh JPG, PNG, WEBP, GIF.")
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=422, detail=f"{name}: file ảnh bị rỗng.")
+        if len(data) > _HDKP_EVIDENCE_MAX_BYTES:
+            raise HTTPException(status_code=422, detail=f"{name}: ảnh lớn hơn 8 MB.")
+        pending.append((f"cap_{record.id}_{uuid4().hex}{suffix}", data))
+
+    # Same per-phieu folder as the note photos, so deleting a phieu removes these too.
+    upload_dir = static_dir / folder / str(record.phieu_id)
+    if pending:
+        upload_dir.mkdir(parents=True, exist_ok=True)
+    added: list[str] = []
+    for filename, data in pending:
+        (upload_dir / filename).write_bytes(data)
+        added.append(f"/static/{folder}/{record.phieu_id}/{filename}")
+
+    final = kept + added
+    record.hinh_anh_minh_chung = json.dumps(final, ensure_ascii=False) if final else None
+    session.add(record)
+    try:
+        session.commit()
+    except Exception:
+        _delete_audit_note_files(added)
+        raise
+    _delete_audit_note_files([url for url in current if url not in kept])
+    return final
+
+
+def _require_visible_phieu(
+    request: Request, session: Session, phieu: AuditPhieuKiemTra | IaPhieuKiemTra | None,
+) -> None:
+    """403 unless the current user may work on the đơn vị that owns this phieu."""
+    bo_phan = session.get(AuditBoPhan, phieu.bo_phan_id) if phieu else None
+    visible_don_vi_ids = _audit_visible_don_vi_ids(_current_user(request), session)
+    if visible_don_vi_ids is not None and (not bo_phan or bo_phan.don_vi_id not in visible_don_vi_ids):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền cập nhật HĐKP của đơn vị này.")
 
 @app.get("/internal-audit/5s/hdkp", response_class=HTMLResponse)
 def five_s_hdkp(
@@ -1118,7 +1189,8 @@ def five_s_hdkp(
             COALESCE(h.tinh_trang, 'Chưa tiếp nhận')            AS tinh_trang,
             COALESCE(h.created_by, '')                          AS created_by,
             COALESCE(h.updated_by, '')                          AS updated_by,
-            h.updated_at                                        AS hdkp_updated_at
+            h.updated_at                                        AS hdkp_updated_at,
+            h.hinh_anh_minh_chung                               AS hinh_anh_minh_chung
         FROM audit_5s_chi_tiet_diem  cd
         JOIN audit_5s_phieu_kiem_tra p  ON p.id  = cd.phieu_id
         JOIN audit_5s_bo_phan        bp ON bp.id = p.bo_phan_id
@@ -1145,6 +1217,7 @@ def five_s_hdkp(
             "tieu_chi_noi_dung":  r["tieu_chi_noi_dung"],
             "ghi_chu":             r["ghi_chu"],
             "hinh_anh":            _audit_note_image_urls(r["hinh_anh"]),
+            "minh_chung":         _ia_note_image_urls(r["hinh_anh_minh_chung"]),
             "bien_ten":           r["bien_ten"] or "",
             "hanh_dong_kp":       r["hanh_dong_kp"],
             "nguoi_thuc_hien":    r["nguoi_thuc_hien"],
@@ -1420,6 +1493,23 @@ def upsert_hdkp(request: Request, payload: dict, session: Session = Depends(get_
     })
     session.commit()
     return {"ok": True}
+
+
+@app.post("/api/audit/5s/hdkp/{chi_tiet_id}/images", response_model=HdkpEvidenceResponse)
+async def update_hdkp_evidence(
+    request: Request,
+    chi_tiet_id: int,
+    keep_images: str = Form(default="[]"),
+    images: list[UploadFile] | None = File(default=None),
+    session: Session = Depends(get_session),
+) -> HdkpEvidenceResponse:
+    """Save evidence photos. The modal PATCHes the HĐKP first, so the record and its audit trail exist."""
+    record = session.exec(select(AuditHdkp).where(AuditHdkp.chi_tiet_diem_id == chi_tiet_id)).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Cần lưu HĐKP trước khi thêm ảnh minh chứng.")
+    _require_visible_phieu(request, session, session.get(AuditPhieuKiemTra, record.phieu_id))
+    urls = await _update_hdkp_evidence(session, record, "audit_notes", keep_images, images or [])
+    return HdkpEvidenceResponse(chi_tiet_id=chi_tiet_id, hinh_anh_minh_chung=urls)
 
 
 @app.patch("/api/audit/5s/hdkp/score")
@@ -2800,7 +2890,8 @@ def ia_hdkp(
             COALESCE(h.tinh_trang, 'Chưa tiếp nhận')            AS tinh_trang,
             COALESCE(h.created_by, '')                          AS created_by,
             COALESCE(h.updated_by, '')                          AS updated_by,
-            h.updated_at                                        AS hdkp_updated_at
+            h.updated_at                                        AS hdkp_updated_at,
+            h.hinh_anh_minh_chung                               AS hinh_anh_minh_chung
         FROM ia_chi_tiet cd
         JOIN ia_phieu_kiem_tra p  ON p.id  = cd.phieu_id
         JOIN audit_5s_bo_phan  bp ON bp.id = p.bo_phan_id
@@ -2827,7 +2918,8 @@ def ia_hdkp(
             "tieu_chi_noi_dung":  r["tieu_chi_noi_dung"],
             "so_loi":             r["so_loi"] or 0,
             "ghi_chu":            r["ghi_chu"],
-            "hinh_anh":           _audit_note_image_urls(r["hinh_anh"]),
+            "hinh_anh":           _ia_note_image_urls(r["hinh_anh"]),
+            "minh_chung":         _ia_note_image_urls(r["hinh_anh_minh_chung"]),
             "bien_ten":           r["bien_ten"] or "",
             "hanh_dong_kp":       r["hanh_dong_kp"],
             "nguoi_thuc_hien":    r["nguoi_thuc_hien"],
@@ -2991,6 +3083,23 @@ def upsert_ia_hdkp(request: Request, payload: dict, session: Session = Depends(g
     return {"ok": True}
 
 
+@app.post("/api/ia/hdkp/{chi_tiet_id}/images", response_model=HdkpEvidenceResponse)
+async def update_ia_hdkp_evidence(
+    request: Request,
+    chi_tiet_id: int,
+    keep_images: str = Form(default="[]"),
+    images: list[UploadFile] | None = File(default=None),
+    session: Session = Depends(get_session),
+) -> HdkpEvidenceResponse:
+    """Save evidence photos. The modal PATCHes the HĐKP first, so the record and its audit trail exist."""
+    record = session.exec(select(IaCap).where(IaCap.chi_tiet_id == chi_tiet_id)).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Cần lưu HĐKP trước khi thêm ảnh minh chứng.")
+    _require_visible_phieu(request, session, session.get(IaPhieuKiemTra, record.phieu_id))
+    urls = await _update_hdkp_evidence(session, record, "ia_notes", keep_images, images or [])
+    return HdkpEvidenceResponse(chi_tiet_id=chi_tiet_id, hinh_anh_minh_chung=urls)
+
+
 @app.patch("/api/ia/hdkp/score")
 def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Depends(get_session)):
     """Update violation count or notes for an IA detail so it can leave or update the HDKP queue."""
@@ -3032,11 +3141,13 @@ def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Dep
     session.add(detail)
 
     # If new_violations == 0, remove the IaCap record
+    orphan_evidence: list[str] = []
     if new_violations == 0:
         cap = session.exec(
             select(IaCap).where(IaCap.chi_tiet_id == cid)
         ).first()
         if cap:
+            orphan_evidence = _ia_note_image_urls(cap.hinh_anh_minh_chung)
             session.delete(cap)
 
     # Recalculate tong_loi on IaPhieuKiemTra
@@ -3048,6 +3159,7 @@ def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Dep
         session.add(phieu)
 
     session.commit()
+    _delete_audit_note_files(orphan_evidence)
     return {"ok": True}
 
 
