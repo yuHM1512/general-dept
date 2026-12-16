@@ -1,0 +1,20 @@
+{# Khối "Hình ảnh minh chứng" trong modal Cập nhật HĐKP — dùng chung cho ia_hdkp.html và 5s_hdkp.html.
+   Behaviour lives in static/hdkp_evidence.js. #}
+<div>
+  <div class="flex items-center justify-between gap-sm mb-xs">
+    <span class="font-label-md text-[11px] uppercase tracking-widest text-on-surface-variant">Hình ảnh minh chứng (không bắt buộc)</span>
+    <span id="cap-evidence-count" class="font-label-md text-[11px] text-on-surface-variant whitespace-nowrap"></span>
+  </div>
+  <div class="rounded-xl bg-surface-container-low p-sm space-y-sm">
+    <div id="cap-evidence-grid" class="hidden grid grid-cols-4 sm:grid-cols-5 gap-sm"></div>
+    <label id="cap-evidence-add"
+      class="flex items-center justify-center gap-xs rounded-lg bg-primary/10 px-sm py-sm font-label-md text-[12px] font-bold text-primary hover:bg-primary/15 cursor-pointer transition-all">
+      <span class="material-symbols-outlined text-[18px]">add_a_photo</span>
+      Chụp / chọn ảnh
+      <input id="cap-evidence-input" type="file" multiple class="sr-only"
+        accept="image/jpeg,image/png,image/webp,image/gif">
+    </label>
+    <p class="text-[11px] text-on-surface-variant">Chọn được nhiều ảnh, tối đa 10 ảnh, mỗi ảnh không quá 8 MB.</p>
+    <p id="cap-evidence-error" class="hidden text-[12px] font-semibold text-error" role="alert"></p>
+  </div>
+</div>

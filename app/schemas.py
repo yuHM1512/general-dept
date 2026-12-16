@@ -211,3 +211,9 @@ class HangingLineItem(BaseModel):
 
 class HangingLineListResponse(BaseModel):
     items: list[HangingLineItem]
+
+
+class HdkpEvidenceResponse(BaseModel):
+    ok: bool = True
+    chi_tiet_id: int
+    hinh_anh_minh_chung: list[str]
