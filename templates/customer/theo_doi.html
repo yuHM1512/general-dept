@@ -50,7 +50,10 @@
 
   <div id="kpi" class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4 mt-5" role="group" aria-label="Lọc theo trạng thái"></div>
 
-  <div class="grid lg:grid-cols-2 gap-3 md:gap-4 mt-3 md:mt-4">
+  <button type="button" id="nut-bieu-do" class="lg:hidden w-full mt-3 bg-white rounded-xl shadow-sm px-4 py-3 flex items-center justify-between font-medium text-primary" aria-expanded="false" aria-controls="bieu-do">
+    <span>{{ bi("Biểu đồ", "Charts") }}</span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+  </button>
+  <div id="bieu-do" class="hidden lg:grid lg:grid-cols-2 gap-3 md:gap-4 mt-3 md:mt-4">
     <section class="bg-white rounded-xl shadow-sm p-5">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-3"><h2 class="font-headline font-bold">{{ bi("Theo đơn vị", "By factory") }}</h2><div data-legend class="flex flex-wrap gap-x-3 text-xs text-muted"></div></div>
       <div id="bieu-do-don-vi"></div>
@@ -61,18 +64,18 @@
     </section>
   </div>
 
-  <section class="bg-white rounded-xl shadow-sm p-4 md:p-5 mt-3 md:mt-4 flex flex-wrap items-end gap-x-4 gap-y-3" aria-label="Bộ lọc nhanh">
-    <div class="w-full sm:w-auto"><p class="text-sm text-muted mb-1">{{ bi("Ngày nộp phiếu", "Submitted on") }}</p>
+  <section class="bg-white rounded-xl shadow-sm p-4 md:p-5 mt-3 md:mt-4 grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-x-3 sm:gap-x-4 gap-y-3" aria-label="Bộ lọc nhanh">
+    <div class="col-span-2 sm:w-auto"><p class="text-sm text-muted mb-1">{{ bi("Ngày nộp phiếu", "Submitted on") }}</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="chip" data-ngay="">{{ bi("Tất cả", "All") }}</button>
         <button type="button" class="chip" data-ngay="{{ today }}">{{ bi("Hôm nay", "Today") }}</button>
         <input id="ngay" type="date" class="field !w-auto !py-2" max="{{ today }}" aria-label="Chọn ngày nộp phiếu / Pick a submission date" />
       </div></div>
-    <div class="w-full sm:w-48"><p id="lb-don-vi" class="text-sm text-muted mb-1">{{ bi("Đơn vị", "Factory") }}</p><div id="loc-don-vi" aria-labelledby="lb-don-vi"></div></div>
-    <div class="w-full sm:w-64"><p id="lb-khu-vuc" class="text-sm text-muted mb-1">{{ bi("Khu vực", "Area") }}</p><div id="loc-khu-vuc" aria-labelledby="lb-khu-vuc"></div></div>
-    <div class="w-full sm:w-44"><p id="lb-chu-de" class="text-sm text-muted mb-1">{{ bi("Chủ đề", "Topic") }}</p><div id="loc-chu-de" aria-labelledby="lb-chu-de"></div></div>
-    <button type="button" id="xoa-loc" class="hidden font-medium text-primary-container px-2 py-3 hover:underline underline-offset-4">{{ bi("Xoá lọc", "Clear filters") }}</button>
-    <p id="tong" class="ml-auto py-3 font-semibold" aria-live="polite"></p>
+    <div class="sm:w-48"><p id="lb-don-vi" class="text-sm text-muted mb-1">{{ bi("Đơn vị", "Factory") }}</p><div id="loc-don-vi" aria-labelledby="lb-don-vi"></div></div>
+    <div class="col-span-2 order-1 sm:order-none sm:w-64"><p id="lb-khu-vuc" class="text-sm text-muted mb-1">{{ bi("Khu vực", "Area") }}</p><div id="loc-khu-vuc" aria-labelledby="lb-khu-vuc"></div></div>
+    <div class="sm:w-44"><p id="lb-chu-de" class="text-sm text-muted mb-1">{{ bi("Chủ đề", "Topic") }}</p><div id="loc-chu-de" aria-labelledby="lb-chu-de"></div></div>
+    <button type="button" id="xoa-loc" class="order-2 sm:order-none hidden text-left font-medium text-primary-container px-2 py-3 hover:underline underline-offset-4">{{ bi("Xoá lọc", "Clear filters") }}</button>
+    <p id="tong" class="order-2 sm:order-none col-start-2 text-right ml-auto py-3 font-semibold" aria-live="polite"></p>
   </section>
 
   <p id="loi" role="alert" class="text-error font-medium mt-4 empty:hidden"></p>
@@ -388,6 +391,10 @@ function render() {
   $('danh-sach').replaceChildren(table(rows), cards(rows));
 }
 document.querySelectorAll('[data-ngay]').forEach(b => b.addEventListener('click', () => { loc.ngay = b.dataset.ngay; render(); }));
+$('nut-bieu-do').addEventListener('click', event => {
+  const hidden = $('bieu-do').classList.toggle('hidden');
+  event.currentTarget.setAttribute('aria-expanded', !hidden);
+});
 $('ngay').addEventListener('change', () => { loc.ngay = $('ngay').value; render(); });
 $('xoa-loc').addEventListener('click', () => {
   loc.ngay = loc.trangThai = loc.chuDe = '';

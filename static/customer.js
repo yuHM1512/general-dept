@@ -149,16 +149,22 @@ const Customer = (() => {
         <span data-text class="min-w-0"></span>
         <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
       </button>
-      <div data-panel class="hidden absolute z-30 left-0 right-0 mt-1 min-w-[14rem] bg-white rounded-xl shadow-xl p-2">
+      <div data-backdrop hidden class="combo-backdrop"></div>
+      <div data-panel hidden tabindex="-1" class="combo-panel !outline-none">
+        <div class="combo-head">
+          <strong data-title class="font-headline text-lg text-primary"></strong>
+          <button type="button" data-close class="material-symbols-outlined w-11 h-11 -mr-2 text-muted" aria-label="Đóng / Close">close</button>
+        </div>
         <div class="relative">
           <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-muted text-[20px]" aria-hidden="true">search</span>
-          <input type="text" class="field !py-2.5 !pl-10" placeholder="Tìm kiếm / Search" aria-label="Tìm kiếm / Search" role="combobox" aria-expanded="true" autocomplete="off" />
+          <input type="text" class="field !pl-10" enterkeyhint="search" placeholder="Tìm kiếm / Search" aria-label="Tìm kiếm / Search" role="combobox" aria-expanded="true" autocomplete="off" />
         </div>
-        <ul role="listbox" class="mt-2 max-h-64 overflow-y-auto overscroll-contain"></ul>
+        <ul role="listbox"></ul>
         <p data-empty class="hidden px-3 py-2 text-muted">Không tìm thấy. / No results.</p>
       </div>`;
     const button = root.querySelector('button');
     const panel = root.querySelector('[data-panel]');
+    const backdrop = root.querySelector('[data-backdrop]');
     const search = root.querySelector('input');
     const list = root.querySelector('ul');
     const id = 'combo-' + Math.random().toString(36).slice(2);
@@ -198,7 +204,7 @@ const Customer = (() => {
         li.id = `${id}-${i}`;
         li.setAttribute('role', 'option');
         li.setAttribute('aria-selected', o.value === value);
-        li.className = 'px-3 py-2.5 rounded-lg cursor-pointer hover:bg-surface-low' + (o.value === value ? ' font-semibold text-primary-container' : '');
+        li.className = 'hover:bg-surface-low' + (o.value === value ? ' font-semibold text-primary-container' : '');
         setText(li, o);
         li.addEventListener('click', () => choose(o));
         return li;
@@ -209,15 +215,19 @@ const Customer = (() => {
 
     function open() {
       search.value = '';
-      panel.classList.remove('hidden');
+      const title = document.getElementById(labelledby)?.cloneNode(true);
+      title?.querySelectorAll('[aria-hidden]').forEach(node => node.remove());   // số thứ tự, dấu *
+      root.querySelector('[data-title]').textContent = title?.textContent.trim() || '';
+      panel.hidden = backdrop.hidden = false;
       button.setAttribute('aria-expanded', 'true');
       renderList();
-      search.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: 'nearest' });
+      // Màn hình cảm ứng: không tự bật bàn phím, để thấy được danh sách.
+      (matchMedia('(pointer: coarse)').matches ? panel : search).focus({ preventScroll: true });
+      if (getComputedStyle(panel).position !== 'fixed') panel.scrollIntoView({ block: 'nearest' });
     }
 
     function close() {
-      panel.classList.add('hidden');
+      panel.hidden = backdrop.hidden = true;
       button.setAttribute('aria-expanded', 'false');
     }
 
@@ -230,7 +240,8 @@ const Customer = (() => {
       if (changed) onChange(value);
     }
 
-    button.addEventListener('click', () => panel.classList.contains('hidden') ? open() : close());
+    button.addEventListener('click', () => panel.hidden ? open() : close());
+    [backdrop, root.querySelector('[data-close]')].forEach(node => node.addEventListener('click', () => { close(); button.focus({ preventScroll: true }); }));
     search.addEventListener('input', renderList);
     search.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown') highlight(Math.min(active + 1, shown.length - 1));
