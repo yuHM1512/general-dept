@@ -46,6 +46,7 @@ from app.check_cong.routes import router as check_cong_router
 from app.hdkp.routes import router as hdkp_router
 from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
 from app.rcp_export.routes import router as rcp_export_router
+from app.customer.routes import is_public as is_public_customer, router as customer_router
 from app.schemas import (
     HdkpEvidenceResponse,
     IngestJobResponse,
@@ -183,6 +184,10 @@ async def _require_login(request: Request, call_next):
     if path == OUTPUT_PUSH_PATH and request.method == "POST":
         return await call_next(request)
 
+    # Khách hàng không có mã NV: khai báo và xem tổng hợp không cần đăng nhập
+    if is_public_customer(request.method, path):
+        return await call_next(request)
+
     needs_auth = (
         path == "/"
         or path.startswith("/rcp")
@@ -191,6 +196,7 @@ async def _require_login(request: Request, call_next):
         or path.startswith("/mtcl")
         or path.startswith("/check-cong")
         or path.startswith("/hdkp")
+        or path.startswith("/customer")
         or path.startswith("/api")
     )
     if needs_auth:
@@ -225,6 +231,7 @@ app.include_router(check_cong_router)
 app.include_router(hdkp_router)
 app.include_router(output_compare_router)
 app.include_router(rcp_export_router)
+app.include_router(customer_router)
 
 
 def _ensure_no_active_ingest(session: Session) -> None:

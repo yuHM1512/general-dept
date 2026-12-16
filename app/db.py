@@ -12,6 +12,7 @@ import app.pccc.models as _pccc_models  # noqa: F401 – registers PCCC tables i
 import app.ia_models as _ia_models  # noqa: F401 – registers IA tables in SQLModel.metadata
 import app.check_cong.models as _check_cong_models  # noqa: F401 – registers check_cong tables
 import app.output_compare.models as _output_compare_models  # noqa: F401 – registers rcp_hanging_output
+import app.customer.models as _customer_models  # noqa: F401 – registers customer tables
 
 engine = create_engine(
     settings.database_url,
@@ -38,6 +39,8 @@ def create_db_and_tables() -> None:
     sync_tieu_chi_guidance(engine)
     from app.pccc.seed import sync_master_data as sync_pccc_master_data
     sync_pccc_master_data(engine)
+    from app.customer.service import seed_khach_hang
+    seed_khach_hang(engine)
 
 
 def _apply_rename_migrations() -> None:
