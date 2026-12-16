@@ -1,0 +1,344 @@
+from __future__ import annotations
+
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.templating import Jinja2Templates
+from sqlmodel import Session, select
+
+from app.customer import service
+from app.customer.catalog import CHU_DE, DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TRANG_THAI
+from app.customer.models import CustomerCaiDat, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
+from app.customer.schemas import (
+    CaiDat,
+    KhachHangIn,
+    KhachHangOut,
+    KhachHangUpdate,
+    NguoiNhanOut,
+    NguoiNhanUpdate,
+    OkOut,
+    PhieuCreated,
+    PhieuOut,
+    TrangThaiUpdate,
+)
+from app.db import get_session
+from app.models import GeneralEmployee
+
+_PUBLIC_PAGES = frozenset({"/customer", "/customer/", "/customer/phieu", "/customer/theo-doi"})
+_PUBLIC_READ = re.compile(r"/api/customer/phieu(/\d+/anh/[\w.]+)?")
+
+
+def is_public(method: str, path: str) -> bool:
+    """Khai báo và xem tổng hợp không cần đăng nhập; mọi thao tác sửa đều phải đăng nhập (xem main.py)."""
+    return path in _PUBLIC_PAGES or (method == "GET" and _PUBLIC_READ.fullmatch(path) is not None)
+
+
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2] / "templates"))
+router = APIRouter(tags=["Khách hàng"])
+
+
+def _user(request: Request) -> dict | None:
+    return request.session.get("user")  # type: ignore[attr-defined]
+
+
+def _require_admin(request: Request) -> None:
+    if not service.is_admin(_user(request)):
+        raise HTTPException(status_code=403, detail="Chỉ admin mới được thực hiện thao tác này.")
+
+
+def _clean(value: str, limit: int, label: str) -> str:
+    """Gộp khoảng trắng/xuống dòng (giá trị còn đi vào tiêu đề email) và kiểm tra độ dài."""
+    value = " ".join(value.split())
+    if len(value) > limit:
+        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự.")
+    return value
+
+
+def _clean_long(value: str, label: str, limit: int = 4000) -> str:
+    value = value.strip()
+    if len(value) > limit:
+        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự.")
+    return value
+
+
+# ─── Khách hàng (không đăng nhập) ────────────────────────────────────────────
+
+@router.get("/customer", response_class=HTMLResponse)
+@router.get("/customer/", response_class=HTMLResponse, include_in_schema=False)
+def form_page(request: Request, session: Session = Depends(get_session)) -> HTMLResponse:
+    khach_hang = session.exec(
+        select(CustomerKhachHang.ten)
+        .where(CustomerKhachHang.active == True)  # noqa: E712
+        .order_by(CustomerKhachHang.ten)
+    ).all()
+    return templates.TemplateResponse(
+        "customer/form.html",
+        {
+            "request": request,
+            "khach_hang": khach_hang,
+            "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
+            "khu_vuc": {dv.ma: dv.khu_vuc for dv in DON_VI},
+            "chu_de": CHU_DE,
+            "max_images": service.MAX_IMAGES,
+        },
+    )
+
+
+@router.post("/customer/phieu", response_model=PhieuCreated, status_code=201)
+def submit_phieu(
+    request: Request,
+    background: BackgroundTasks,
+    khach_hang: str = Form(""),
+    ho_ten: str = Form(""),
+    don_vi: str = Form(""),
+    khu_vuc: str = Form(""),
+    chu_de: str = Form(""),
+    mo_ta: str = Form(""),
+    images: list[UploadFile] = File(default=[]),
+    session: Session = Depends(get_session),
+) -> PhieuCreated:
+    values = {
+        "khach_hang": _clean(khach_hang, 120, "Tên khách hàng"),
+        "ho_ten": _clean(ho_ten, 120, "Họ và tên"),
+        "don_vi": don_vi,
+        "khu_vuc": khu_vuc,
+        "chu_de": chu_de,
+        "mo_ta": _clean_long(mo_ta, "Mô tả"),
+    }
+    if not values["khach_hang"]:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn khách hàng.")
+    if not values["ho_ten"]:
+        raise HTTPException(status_code=422, detail="Vui lòng nhập họ và tên.")
+    if don_vi not in DON_VI_BY_MA:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn đơn vị.")
+    if khu_vuc not in DON_VI_BY_MA[don_vi].khu_vuc:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn khu vực thuộc đơn vị đã chọn.")
+    if chu_de not in CHU_DE:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn chủ đề.")
+    files = service.read_images(images)
+    service.check_rate_limit(request.client.host if request.client else "")
+
+    phieu = service.create_phieu(session, values, files)
+    background.add_task(service.send_phieu_email, int(phieu.id))
+    return PhieuCreated(ma_phieu=phieu.ma_phieu)
+
+
+# ─── Theo dõi (xem tự do, sửa phải đăng nhập) ──────────────────────────────
+
+@router.get("/customer/theo-doi", response_class=HTMLResponse)
+def tracking_page(request: Request) -> HTMLResponse:
+    user = _user(request)
+    return templates.TemplateResponse(
+        "customer/theo_doi.html",
+        {
+            "request": request,
+            "user": user,
+            "is_admin": service.is_admin(user),
+            "today": service.today_vn().isoformat(),
+            "chu_de": CHU_DE,
+            "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
+            "don_vi_thuc_hien": DON_VI_THUC_HIEN,
+            "trang_thai": TRANG_THAI,
+            "max_images": service.MAX_IMAGES,
+        },
+    )
+
+
+@router.get("/api/customer/phieu", response_model=list[PhieuOut])
+def list_phieu(request: Request, session: Session = Depends(get_session)) -> list[PhieuOut]:
+    rows = session.exec(select(CustomerPhieu).order_by(CustomerPhieu.ngay.desc(), CustomerPhieu.id.desc())).all()
+    result = [service.phieu_out(row) for row in rows]
+    if not _user(request):
+        for row in result:
+            row.email_trang_thai = ""      # thông tin vận hành nội bộ
+    return result
+
+
+@router.get("/api/customer/phieu/{phieu_id}/anh/{name}")
+def get_image(phieu_id: int, name: str, session: Session = Depends(get_session)) -> FileResponse:
+    phieu = service.get_phieu(phieu_id, session)
+    # Chỉ phục vụ tên file đã lưu trong phiếu nên không thể dò đường dẫn khác.
+    known = service.image_names(phieu.hinh_anh) + service.image_names(phieu.hinh_anh_khac_phuc)
+    path = service.IMAGE_DIR / str(phieu_id) / name
+    if name not in known or not path.is_file():
+        raise HTTPException(status_code=404, detail="Không tìm thấy ảnh.")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
+@router.patch("/api/customer/phieu/{phieu_id}/trang-thai", response_model=PhieuOut)
+def update_trang_thai(
+    phieu_id: int, payload: TrangThaiUpdate, request: Request, session: Session = Depends(get_session)
+) -> PhieuOut:
+    phieu = service.get_phieu(phieu_id, session)
+    service.set_trang_thai(phieu, payload.trang_thai, _user(request))
+    session.add(phieu)
+    session.commit()
+    session.refresh(phieu)
+    return service.phieu_out(phieu)
+
+
+@router.post("/api/customer/phieu/{phieu_id}/xu-ly", response_model=PhieuOut)
+def update_phieu(
+    phieu_id: int,
+    request: Request,
+    trang_thai: str = Form(...),
+    hanh_dong_tuc_thoi: str = Form(""),
+    hanh_dong_phong_ngua: str = Form(""),
+    don_vi_thuc_hien: str = Form(""),
+    nguoi_thuc_hien: str = Form(""),
+    thoi_han: str = Form(""),
+    keep_images: str = Form("[]"),
+    images: list[UploadFile] = File(default=[]),
+    session: Session = Depends(get_session),
+) -> PhieuOut:
+    phieu = service.get_phieu(phieu_id, session)
+    if don_vi_thuc_hien and don_vi_thuc_hien not in DON_VI_THUC_HIEN:
+        raise HTTPException(status_code=422, detail="Đơn vị thực hiện không hợp lệ.")
+    try:
+        han = date.fromisoformat(thoi_han) if thoi_han else None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Thời hạn hoàn tất không hợp lệ.") from None
+    try:
+        requested = json.loads(keep_images)
+    except json.JSONDecodeError:
+        requested = None
+    if not isinstance(requested, list):
+        raise HTTPException(status_code=422, detail="Danh sách ảnh giữ lại không hợp lệ.")
+
+    phieu.hanh_dong_tuc_thoi = _clean_long(hanh_dong_tuc_thoi, "Hành động tức thời")
+    phieu.hanh_dong_phong_ngua = _clean_long(hanh_dong_phong_ngua, "Hành động phòng ngừa")
+    phieu.don_vi_thuc_hien = don_vi_thuc_hien
+    phieu.nguoi_thuc_hien = _clean(nguoi_thuc_hien, 120, "Người thực hiện")
+    phieu.thoi_han = han
+    service.set_trang_thai(phieu, trang_thai, _user(request))
+
+    # Client gửi lại URL ảnh; chỉ tên file cuối có ý nghĩa.
+    wanted = {str(url).rsplit("/", 1)[-1] for url in requested}
+    current = service.image_names(phieu.hinh_anh_khac_phuc)
+    kept = [name for name in current if name in wanted]
+    added = service.read_images(images, limit=service.MAX_IMAGES - len(kept))
+    phieu.hinh_anh_khac_phuc = json.dumps(kept + [name for name, _ in added])
+    session.add(phieu)
+    try:
+        service.write_images(phieu_id, added)
+        session.commit()
+    except Exception:
+        service.delete_images(phieu_id, [name for name, _ in added])
+        raise
+    service.delete_images(phieu_id, [name for name in current if name not in kept])
+    session.refresh(phieu)
+    return service.phieu_out(phieu)
+
+
+@router.delete("/api/customer/phieu/{phieu_id}", response_model=OkOut)
+def delete_phieu(phieu_id: int, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    _require_admin(request)
+    phieu = service.get_phieu(phieu_id, session)
+    session.delete(phieu)
+    session.commit()
+    service.delete_all_images(phieu_id)
+    return OkOut()
+
+
+# ─── Cài đặt (admin) ─────────────────────────────────────────────────────────
+
+@router.get("/customer/cai-dat", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    _require_admin(request)
+    return templates.TemplateResponse(
+        "customer/cai_dat.html",
+        {"request": request, "user": _user(request), "is_admin": True, "don_vi": DON_VI, "chu_de": CHU_DE},
+    )
+
+
+@router.get("/api/customer/cai-dat", response_model=CaiDat)
+def get_cai_dat(request: Request, session: Session = Depends(get_session)) -> CaiDat:
+    _require_admin(request)
+    return CaiDat(gui_email=service.email_enabled(session))
+
+
+@router.put("/api/customer/cai-dat", response_model=CaiDat)
+def set_cai_dat(payload: CaiDat, request: Request, session: Session = Depends(get_session)) -> CaiDat:
+    _require_admin(request)
+    session.merge(CustomerCaiDat(id=1, gui_email=payload.gui_email))
+    session.commit()
+    return payload
+
+
+@router.get("/api/customer/khach-hang", response_model=list[KhachHangOut])
+def list_khach_hang(request: Request, session: Session = Depends(get_session)) -> list[KhachHangOut]:
+    _require_admin(request)
+    rows = session.exec(select(CustomerKhachHang).order_by(CustomerKhachHang.ten)).all()
+    return [KhachHangOut(id=int(r.id), ten=r.ten, active=r.active) for r in rows]
+
+
+@router.post("/api/customer/khach-hang", response_model=KhachHangOut, status_code=201)
+def add_khach_hang(payload: KhachHangIn, request: Request, session: Session = Depends(get_session)) -> KhachHangOut:
+    _require_admin(request)
+    ten = _clean(payload.ten, 120, "Tên khách hàng")
+    if not ten:
+        raise HTTPException(status_code=422, detail="Vui lòng nhập tên khách hàng.")
+    # So bằng Python: lower() của Postgres không hạ chữ có dấu khi DB dùng locale C.
+    if ten.casefold() in {name.casefold() for name in session.exec(select(CustomerKhachHang.ten)).all()}:
+        raise HTTPException(status_code=409, detail="Khách hàng này đã có trong danh mục.")
+    row = CustomerKhachHang(ten=ten)
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return KhachHangOut(id=int(row.id), ten=row.ten, active=row.active)
+
+
+@router.patch("/api/customer/khach-hang/{khach_hang_id}", response_model=KhachHangOut)
+def update_khach_hang(
+    khach_hang_id: int, payload: KhachHangUpdate, request: Request, session: Session = Depends(get_session)
+) -> KhachHangOut:
+    _require_admin(request)
+    row = session.get(CustomerKhachHang, khach_hang_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy khách hàng.")
+    row.active = payload.active
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return KhachHangOut(id=int(row.id), ten=row.ten, active=row.active)
+
+
+@router.delete("/api/customer/khach-hang/{khach_hang_id}", response_model=OkOut)
+def delete_khach_hang(khach_hang_id: int, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    """Phiếu lưu tên khách hàng dạng chữ nên xoá khỏi danh mục không ảnh hưởng phiếu cũ."""
+    _require_admin(request)
+    row = session.get(CustomerKhachHang, khach_hang_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy khách hàng.")
+    session.delete(row)
+    session.commit()
+    return OkOut()
+
+
+def _check_scope(chu_de: str, don_vi: str) -> None:
+    if chu_de not in CHU_DE or don_vi not in DON_VI_BY_MA:
+        raise HTTPException(status_code=422, detail="Chủ đề hoặc đơn vị không hợp lệ.")
+
+
+@router.get("/api/customer/nguoi-nhan", response_model=list[NguoiNhanOut])
+def get_nguoi_nhan(
+    chu_de: str, don_vi: str, request: Request, session: Session = Depends(get_session)
+) -> list[NguoiNhanOut]:
+    _require_admin(request)
+    _check_scope(chu_de, don_vi)
+    return service.list_recipients(session, chu_de, don_vi)
+
+
+@router.put("/api/customer/nguoi-nhan", response_model=OkOut)
+def set_nguoi_nhan(payload: NguoiNhanUpdate, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    _require_admin(request)
+    _check_scope(payload.chu_de, payload.don_vi)
+    if not session.get(GeneralEmployee, payload.ma_nv):
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    session.merge(CustomerNguoiNhan(**payload.model_dump()))
+    session.commit()
+    return OkOut()
