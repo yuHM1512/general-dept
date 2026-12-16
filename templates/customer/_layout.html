@@ -35,6 +35,10 @@ tailwind.config = {
   .chip:hover { background: #E6E8EB; }
   .chip:has(input:checked), .chip[aria-pressed="true"] { background: #002c50; color: #fff; }
   .chip:has(input:focus-visible) { outline: 2px solid #005A9C; outline-offset: 2px; }
+  /* Tiếng Anh đi kèm: nhẹ hơn tiếng Việt nhưng vẫn đủ tương phản trên cả nền sáng và nền màu */
+  .en { font-weight: 400; opacity: .85; }
+  .en-line { display: block; font-weight: 400; font-size: .8125rem; line-height: 1.125rem; opacity: .85; }
+  h1 .en-line { font-size: 1.0625rem; line-height: 1.5rem; }
 </style>
 {% block head %}{% endblock %}
 </head>

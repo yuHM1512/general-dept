@@ -125,6 +125,16 @@ class CustomerTest(unittest.TestCase):
                         self.assertEqual(staff.request(method, url, **kwargs).status_code, 403)
         self.assertGreaterEqual(closed, 12)
 
+    def test_customer_pages_are_bilingual(self) -> None:
+        from app.customer.catalog import CHU_DE, DON_VI, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
+
+        shown = {*CHU_DE, *TRANG_THAI.values(), *DON_VI_THUC_HIEN, *(k for dv in DON_VI for k in dv.khu_vuc)}
+        # Tên riêng / mã, hiển thị nguyên văn
+        self.assertEqual(shown - TIENG_ANH.keys(), {"5S", "Lab", "Ban Tổng Bảo", *(dv.ten for dv in DON_VI)})
+        self.assertEqual(TIENG_ANH["Tổ May 4/2"], "Sewing line 4/2")
+        self.assertIn("/ Please select a topic.", self.submit(chu_de="").json()["detail"])
+        self.assertIn(" - Tổ May 4/2 - ", self.submit().json()["ma_phieu"])     # mã phiếu giữ tiếng Việt
+
     def test_submit_numbers_and_validation(self) -> None:
         first, second = self.submit(), self.submit()
         self.assertEqual(first.status_code, 201, first.text)

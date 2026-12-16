@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
 from app.customer import service
-from app.customer.catalog import CHU_DE, DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TRANG_THAI
+from app.customer.catalog import CHU_DE, DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
 from app.customer.models import CustomerCaiDat, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
 from app.customer.schemas import (
     CaiDat,
@@ -54,14 +54,14 @@ def _clean(value: str, limit: int, label: str) -> str:
     """Gộp khoảng trắng/xuống dòng (giá trị còn đi vào tiêu đề email) và kiểm tra độ dài."""
     value = " ".join(value.split())
     if len(value) > limit:
-        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự.")
+        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự. / Too long (max {limit} characters).")
     return value
 
 
 def _clean_long(value: str, label: str, limit: int = 4000) -> str:
     value = value.strip()
     if len(value) > limit:
-        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự.")
+        raise HTTPException(status_code=422, detail=f"{label} dài quá {limit} ký tự. / Too long (max {limit} characters).")
     return value
 
 
@@ -83,6 +83,7 @@ def form_page(request: Request, session: Session = Depends(get_session)) -> HTML
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
             "khu_vuc": {dv.ma: dv.khu_vuc for dv in DON_VI},
             "chu_de": CHU_DE,
+            "tieng_anh": TIENG_ANH,
             "max_images": service.MAX_IMAGES,
         },
     )
@@ -110,15 +111,15 @@ def submit_phieu(
         "mo_ta": _clean_long(mo_ta, "Mô tả"),
     }
     if not values["khach_hang"]:
-        raise HTTPException(status_code=422, detail="Vui lòng chọn khách hàng.")
+        raise HTTPException(status_code=422, detail="Vui lòng chọn khách hàng. / Please select a customer.")
     if not values["ho_ten"]:
-        raise HTTPException(status_code=422, detail="Vui lòng nhập họ và tên.")
+        raise HTTPException(status_code=422, detail="Vui lòng nhập họ và tên. / Please enter your full name.")
     if don_vi not in DON_VI_BY_MA:
-        raise HTTPException(status_code=422, detail="Vui lòng chọn đơn vị.")
+        raise HTTPException(status_code=422, detail="Vui lòng chọn đơn vị. / Please select a factory.")
     if khu_vuc not in DON_VI_BY_MA[don_vi].khu_vuc:
-        raise HTTPException(status_code=422, detail="Vui lòng chọn khu vực thuộc đơn vị đã chọn.")
+        raise HTTPException(status_code=422, detail="Vui lòng chọn khu vực thuộc đơn vị đã chọn. / Please select an area of that factory.")
     if chu_de not in CHU_DE:
-        raise HTTPException(status_code=422, detail="Vui lòng chọn chủ đề.")
+        raise HTTPException(status_code=422, detail="Vui lòng chọn chủ đề. / Please select a topic.")
     files = service.read_images(images)
     service.check_rate_limit(request.client.host if request.client else "")
 
@@ -143,6 +144,7 @@ def tracking_page(request: Request) -> HTMLResponse:
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
             "don_vi_thuc_hien": DON_VI_THUC_HIEN,
             "trang_thai": TRANG_THAI,
+            "tieng_anh": TIENG_ANH,
             "max_images": service.MAX_IMAGES,
         },
     )

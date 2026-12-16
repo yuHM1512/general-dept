@@ -53,7 +53,7 @@ def check_rate_limit(client: str) -> None:
             hits.popleft()
         if len(hits) >= _RATE_LIMIT:
             raise HTTPException(
-                status_code=429, detail="Bạn gửi quá nhiều phiếu liên tiếp, vui lòng thử lại sau ít phút."
+                status_code=429, detail="Bạn gửi quá nhiều phiếu liên tiếp, vui lòng thử lại sau ít phút. / Too many reports, please try again in a few minutes."
             )
         hits.append(now)
 
@@ -109,15 +109,15 @@ def read_images(files: list[UploadFile], *, limit: int = MAX_IMAGES) -> list[tup
     """Kiểm tra toàn bộ ảnh trước khi ghi bất kỳ file nào. Trả về (tên file mới, nội dung)."""
     files = [f for f in files if f.filename]
     if len(files) > limit:
-        raise HTTPException(status_code=422, detail=f"Chỉ đính kèm tối đa {MAX_IMAGES} ảnh.")
+        raise HTTPException(status_code=422, detail=f"Chỉ đính kèm tối đa {MAX_IMAGES} ảnh. / Maximum {MAX_IMAGES} photos.")
     result: list[tuple[str, bytes]] = []
     for file in files:
         data = file.file.read(MAX_IMAGE_BYTES + 1)
         if len(data) > MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=422, detail=f"{file.filename}: ảnh lớn hơn 8 MB.")
+            raise HTTPException(status_code=422, detail=f"{file.filename}: ảnh lớn hơn 8 MB. / Photo is larger than 8 MB.")
         suffix = _sniff_image(data)
         if not suffix:
-            raise HTTPException(status_code=422, detail=f"{file.filename}: chỉ nhận ảnh JPG, PNG, WEBP, GIF.")
+            raise HTTPException(status_code=422, detail=f"{file.filename}: chỉ nhận ảnh JPG, PNG, WEBP, GIF. / Only JPG, PNG, WEBP, GIF photos.")
         result.append((f"{uuid4().hex}{suffix}", data))
     return result
 
@@ -183,7 +183,7 @@ def create_phieu(session: Session, values: dict, images: list[tuple[str, bytes]]
             raise
         session.refresh(phieu)
         return phieu
-    raise HTTPException(status_code=503, detail="Hệ thống đang bận, vui lòng gửi lại phiếu.")
+    raise HTTPException(status_code=503, detail="Hệ thống đang bận, vui lòng gửi lại phiếu. / System is busy, please submit again.")
 
 
 def phieu_out(phieu: CustomerPhieu) -> PhieuOut:
