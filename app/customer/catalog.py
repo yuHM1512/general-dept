@@ -64,6 +64,40 @@ TRANG_THAI = {
 }
 
 
+# Tên tiếng Anh chỉ để hiển thị cho khách nước ngoài. DB và mã phiếu luôn lưu tên tiếng Việt.
+_TIENG_ANH = {
+    "Tổ Cắt": "Cutting workshop",
+    "Tổ May mẫu": "Sample sewing team",
+    "Tổ Hoàn thành": "Finishing team",
+    "Phòng hút ẩm/ dò kim": "Dehumidifying & metal detector room",
+    "Khu vực hút ẩm/ đóng thùng": "Dehumidifying & packing area",
+    "Tổ hút ẩm/ đóng thùng": "Dehumidifying & packing team",
+    _CHO_CAP: "Accessories & WIP staging area",
+    "Khu vực Bảo trì": "Maintenance area",
+    "Kho nguyên phụ liệu": "Fabric & accessories warehouse",
+    "Kho thành phẩm": "Finished goods warehouse",
+    "Kỹ thuật": "Technical",
+    "Chất lượng": "Quality",
+    "Chuyền treo": "Hanging line",
+    "Chưa thực hiện": "Not started",
+    "Đang thực hiện": "In progress",
+    "Hoàn thành": "Completed",
+    "P. Tổng hợp": "General Affairs Dept.",
+    "P. KDXNK": "Sales & Import-Export Dept.",
+    "P. Kế toán": "Accounting Dept.",
+    "P. QLCL": "Quality Management Dept.",
+    "P. KTCN": "Production Engineering Dept.",
+    "P. KTCĐ": "Mechanical & Electrical Dept.",
+    "P. QTĐS": "Administration & Welfare Dept.",
+    "Ban cải tiến": "Improvement Team",
+    "Trạm Y tế": "Medical Station",
+}
+TIENG_ANH = _TIENG_ANH | {
+    ten: ten.replace("Tổ May", "Sewing line")
+    for dv in DON_VI for ten in dv.khu_vuc if ten not in _TIENG_ANH
+}
+
+
 def don_vi_of(raw: str | None) -> str | None:
     """Đổi general_employees.don_vi sang mã đơn vị của module; None nếu không phải xí nghiệp."""
     value = (raw or "").strip()

@@ -1,0 +1,3 @@
+{# Nhãn song ngữ: bi = cùng dòng "Việt / English", bi2 = tiếng Anh xuống dòng dưới #}
+{% macro bi(vi, en) %}{{ vi }} <span lang="en" class="en">/ {{ en }}</span>{% endmacro %}
+{% macro bi2(vi, en) %}{{ vi }}<span lang="en" class="en-line">{{ en }}</span>{% endmacro %}
