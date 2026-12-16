@@ -8,13 +8,16 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlmodel import Session, select
+from sqlmodel import Session, delete, select
 
 from app.customer import service
-from app.customer.catalog import CHU_DE, DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
-from app.customer.models import CustomerCaiDat, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
+from app.customer.catalog import DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TRANG_THAI
+from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
 from app.customer.schemas import (
     CaiDat,
+    ChuDeIn,
+    ChuDeOut,
+    ChuDeUpdate,
     KhachHangIn,
     KhachHangOut,
     KhachHangUpdate,
@@ -75,6 +78,7 @@ def form_page(request: Request, session: Session = Depends(get_session)) -> HTML
         .where(CustomerKhachHang.active == True)  # noqa: E712
         .order_by(CustomerKhachHang.ten)
     ).all()
+    chu_de = service.list_chu_de(session)
     return templates.TemplateResponse(
         "customer/form.html",
         {
@@ -82,8 +86,8 @@ def form_page(request: Request, session: Session = Depends(get_session)) -> HTML
             "khach_hang": khach_hang,
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
             "khu_vuc": {dv.ma: dv.khu_vuc for dv in DON_VI},
-            "chu_de": CHU_DE,
-            "tieng_anh": TIENG_ANH,
+            "chu_de": [cd.ten for cd in chu_de if cd.active],
+            "tieng_anh": service.tieng_anh(chu_de),
             "max_images": service.MAX_IMAGES,
         },
     )
@@ -118,8 +122,13 @@ def submit_phieu(
         raise HTTPException(status_code=422, detail="Vui lòng chọn đơn vị. / Please select a factory.")
     if khu_vuc not in DON_VI_BY_MA[don_vi].khu_vuc:
         raise HTTPException(status_code=422, detail="Vui lòng chọn khu vực thuộc đơn vị đã chọn. / Please select an area of that factory.")
-    if chu_de not in CHU_DE:
+    if not chu_de:
         raise HTTPException(status_code=422, detail="Vui lòng chọn chủ đề. / Please select a topic.")
+    if chu_de not in {cd.ten for cd in service.list_chu_de(session) if cd.active}:
+        raise HTTPException(
+            status_code=422,
+            detail="Chủ đề này không còn dùng, vui lòng chọn chủ đề khác. / This topic is no longer available, please select another one.",
+        )
     files = service.read_images(images)
     service.check_rate_limit(request.client.host if request.client else "")
 
@@ -131,8 +140,10 @@ def submit_phieu(
 # ─── Theo dõi (xem tự do, sửa phải đăng nhập) ──────────────────────────────
 
 @router.get("/customer/theo-doi", response_class=HTMLResponse)
-def tracking_page(request: Request) -> HTMLResponse:
+def tracking_page(request: Request, session: Session = Depends(get_session)) -> HTMLResponse:
     user = _user(request)
+    chu_de = service.list_chu_de(session)
+    co_phieu = set(session.exec(select(CustomerPhieu.chu_de).distinct()).all())
     return templates.TemplateResponse(
         "customer/theo_doi.html",
         {
@@ -140,11 +151,12 @@ def tracking_page(request: Request) -> HTMLResponse:
             "user": user,
             "is_admin": service.is_admin(user),
             "today": service.today_vn().isoformat(),
-            "chu_de": CHU_DE,
+            # Chủ đề đã ẩn vẫn hiện nếu còn phiếu, để biểu đồ và bộ lọc không thiếu phiếu cũ.
+            "chu_de": [cd.ten for cd in chu_de if cd.active or cd.ten in co_phieu],
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
             "don_vi_thuc_hien": DON_VI_THUC_HIEN,
             "trang_thai": TRANG_THAI,
-            "tieng_anh": TIENG_ANH,
+            "tieng_anh": service.tieng_anh(chu_de),
             "max_images": service.MAX_IMAGES,
         },
     )
@@ -253,7 +265,7 @@ def settings_page(request: Request) -> HTMLResponse:
     _require_admin(request)
     return templates.TemplateResponse(
         "customer/cai_dat.html",
-        {"request": request, "user": _user(request), "is_admin": True, "don_vi": DON_VI, "chu_de": CHU_DE},
+        {"request": request, "user": _user(request), "is_admin": True, "don_vi": DON_VI},
     )
 
 
@@ -321,8 +333,72 @@ def delete_khach_hang(khach_hang_id: int, request: Request, session: Session = D
     return OkOut()
 
 
-def _check_scope(chu_de: str, don_vi: str) -> None:
-    if chu_de not in CHU_DE or don_vi not in DON_VI_BY_MA:
+def _chu_de_out(row: CustomerChuDe) -> ChuDeOut:
+    return ChuDeOut(id=int(row.id), ten=row.ten, ten_en=row.ten_en, active=row.active)
+
+
+def _get_chu_de(chu_de_id: int, session: Session) -> CustomerChuDe:
+    row = session.get(CustomerChuDe, chu_de_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy chủ đề.")
+    return row
+
+
+@router.get("/api/customer/chu-de", response_model=list[ChuDeOut])
+def list_chu_de(request: Request, session: Session = Depends(get_session)) -> list[ChuDeOut]:
+    _require_admin(request)
+    return [_chu_de_out(row) for row in service.list_chu_de(session)]
+
+
+@router.post("/api/customer/chu-de", response_model=ChuDeOut, status_code=201)
+def add_chu_de(payload: ChuDeIn, request: Request, session: Session = Depends(get_session)) -> ChuDeOut:
+    _require_admin(request)
+    ten = _clean(payload.ten, 30, "Tên chủ đề")
+    if not ten:
+        raise HTTPException(status_code=422, detail="Vui lòng nhập tên chủ đề.")
+    if ten.casefold() in {cd.ten.casefold() for cd in service.list_chu_de(session)}:
+        raise HTTPException(status_code=409, detail="Chủ đề này đã có trong danh mục.")
+    row = CustomerChuDe(ten=ten, ten_en=_clean(payload.ten_en, 60, "Tên tiếng Anh"))
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return _chu_de_out(row)
+
+
+@router.patch("/api/customer/chu-de/{chu_de_id}", response_model=ChuDeOut)
+def update_chu_de(
+    chu_de_id: int, payload: ChuDeUpdate, request: Request, session: Session = Depends(get_session)
+) -> ChuDeOut:
+    _require_admin(request)
+    row = _get_chu_de(chu_de_id, session)
+    if payload.ten_en is not None:
+        row.ten_en = _clean(payload.ten_en, 60, "Tên tiếng Anh")
+    if payload.active is not None:
+        if not payload.active:
+            service.require_other_active(session, row)
+        row.active = payload.active
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return _chu_de_out(row)
+
+
+@router.delete("/api/customer/chu-de/{chu_de_id}", response_model=OkOut)
+def delete_chu_de(chu_de_id: int, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    """Chỉ xoá chủ đề chưa có phiếu; đã có phiếu thì ẩn để dashboard vẫn đủ dữ liệu."""
+    _require_admin(request)
+    row = _get_chu_de(chu_de_id, session)
+    if session.exec(select(CustomerPhieu.id).where(CustomerPhieu.chu_de == row.ten).limit(1)).first():
+        raise HTTPException(status_code=409, detail=f"Chủ đề “{row.ten}” đã có phiếu nên không xoá được. Bỏ tick để ẩn khỏi phiếu.")
+    service.require_other_active(session, row)
+    session.exec(delete(CustomerNguoiNhan).where(CustomerNguoiNhan.chu_de == row.ten))
+    session.delete(row)
+    session.commit()
+    return OkOut()
+
+
+def _check_scope(chu_de: str, don_vi: str, session: Session) -> None:
+    if chu_de not in {cd.ten for cd in service.list_chu_de(session)} or don_vi not in DON_VI_BY_MA:
         raise HTTPException(status_code=422, detail="Chủ đề hoặc đơn vị không hợp lệ.")
 
 
@@ -331,14 +407,14 @@ def get_nguoi_nhan(
     chu_de: str, don_vi: str, request: Request, session: Session = Depends(get_session)
 ) -> list[NguoiNhanOut]:
     _require_admin(request)
-    _check_scope(chu_de, don_vi)
+    _check_scope(chu_de, don_vi, session)
     return service.list_recipients(session, chu_de, don_vi)
 
 
 @router.put("/api/customer/nguoi-nhan", response_model=OkOut)
 def set_nguoi_nhan(payload: NguoiNhanUpdate, request: Request, session: Session = Depends(get_session)) -> OkOut:
     _require_admin(request)
-    _check_scope(payload.chu_de, payload.don_vi)
+    _check_scope(payload.chu_de, payload.don_vi, session)
     if not session.get(GeneralEmployee, payload.ma_nv):
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
     session.merge(CustomerNguoiNhan(**payload.model_dump()))

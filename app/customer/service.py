@@ -18,8 +18,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.customer.catalog import DON_VI_BY_MA, KHACH_HANG_MAC_DINH, TRANG_THAI, don_vi_of
-from app.customer.models import CustomerCaiDat, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
+from app.customer.catalog import CHU_DE_MAC_DINH, DON_VI_BY_MA, KHACH_HANG_MAC_DINH, TIENG_ANH, TRANG_THAI, don_vi_of
+from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
 from app.customer.schemas import NguoiNhanOut, PhieuOut
 from app.models import GeneralEmployee
 from app.settings import settings
@@ -317,11 +317,27 @@ def send_phieu_email(phieu_id: int) -> None:
         logger.exception("Lỗi khi xử lý email phiếu khách hàng #%s", phieu_id)
 
 
-# ─── Danh mục khách hàng ─────────────────────────────────────────────────────
+# ─── Danh mục khách hàng, chủ đề ─────────────────────────────────────────────
 
-def seed_khach_hang(engine) -> None:
+def seed_danh_muc(engine) -> None:
     with Session(engine) as session:
-        if session.exec(select(CustomerKhachHang.id).limit(1)).first():
-            return
-        session.add_all(CustomerKhachHang(ten=ten) for ten in KHACH_HANG_MAC_DINH)
+        if not session.exec(select(CustomerKhachHang.id).limit(1)).first():
+            session.add_all(CustomerKhachHang(ten=ten) for ten in KHACH_HANG_MAC_DINH)
+        if not session.exec(select(CustomerChuDe.id).limit(1)).first():
+            session.add_all(CustomerChuDe(ten=ten, ten_en=en) for ten, en in CHU_DE_MAC_DINH.items())
         session.commit()
+
+
+def list_chu_de(session: Session) -> list[CustomerChuDe]:
+    return list(session.exec(select(CustomerChuDe).order_by(CustomerChuDe.id)).all())
+
+
+def tieng_anh(chu_de: list[CustomerChuDe]) -> dict[str, str]:
+    """Bản dịch cho giao diện: danh mục cố định + chủ đề do admin quản lý."""
+    return TIENG_ANH | {cd.ten: cd.ten_en for cd in chu_de if cd.ten_en}
+
+
+def require_other_active(session: Session, row: CustomerChuDe) -> None:
+    """Chủ đề là mục bắt buộc trên phiếu: ẩn hết thì khách không gửi được."""
+    if row.active and not any(cd.active for cd in list_chu_de(session) if cd.id != row.id):
+        raise HTTPException(status_code=409, detail="Phải còn ít nhất một chủ đề đang hiện trên phiếu.")

@@ -16,6 +16,17 @@ class CustomerKhachHang(SQLModel, table=True):
     active: bool = Field(default=True, index=True)
 
 
+class CustomerChuDe(SQLModel, table=True):
+    """Danh mục chủ đề trên phiếu. Ẩn = khách không chọn được nữa, phiếu cũ vẫn giữ nguyên."""
+
+    __tablename__ = "customer_chu_de"
+
+    id: int | None = Field(default=None, primary_key=True)
+    ten: str = Field(max_length=30, unique=True)
+    ten_en: str = Field(default="", max_length=60)      # trống = chỉ hiện tên tiếng Việt
+    active: bool = Field(default=True)
+
+
 class CustomerPhieu(SQLModel, table=True):
     """Một phiếu = một vấn đề khách hàng khai báo, kèm phần xử lý (HĐKP) của nhà máy."""
 
