@@ -84,6 +84,8 @@ def _apply_light_migrations() -> None:
     with engine.begin() as conn:
         # Inspect on the migration connection so DDL locks cannot block us.
         insp = inspect(conn)
+        if "customer_email_khac" in insp.get_table_names():
+            conn.execute(text("ALTER TABLE customer_email_khac ADD COLUMN IF NOT EXISTS chuc_vu VARCHAR(120) NOT NULL DEFAULT ''"))
         if "rcp_ingestjob" in insp.get_table_names():
             cols = {c["name"] for c in insp.get_columns("rcp_ingestjob")}
             if "processed_rows" not in cols:

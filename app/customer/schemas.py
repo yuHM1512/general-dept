@@ -81,15 +81,17 @@ class NguoiNhanOut(BaseModel):
     email: str
     nhan: bool
     email_khac_id: int | None = None      # chỉ có với email admin tự thêm
+    dang_nhan: str = ""                   # email tự thêm: đang nhận ở đơn vị, chủ đề nào
 
 
 class EmailKhacIn(BaseModel):
-    """Thêm email và tick nhận luôn cho chủ đề + đơn vị đang chọn."""
+    """Thêm email và tick nhận luôn cho mọi cặp chủ đề + đơn vị đã chọn."""
 
     ten: str = Field(max_length=300)
     email: str = Field(max_length=300)
-    chu_de: str
-    don_vi: str
+    chuc_vu: str = Field(default="", max_length=300)
+    chu_de: list[str]
+    don_vi: list[str]
 
 
 class NguoiNhanUpdate(BaseModel):

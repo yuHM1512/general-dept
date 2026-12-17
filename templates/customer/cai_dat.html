@@ -19,12 +19,15 @@
       </div>
       <form id="them-email" class="mt-4 bg-surface-low rounded-lg p-3">
         <p class="font-medium">Thêm email khác</p>
-        <p class="text-sm text-muted">Cho người chưa có trong danh sách. Email được tick sẵn cho chủ đề và đơn vị đang chọn ở trên, chủ đề hoặc đơn vị khác thì tick thêm.</p>
-        <div class="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2 mt-2">
+        <p class="text-sm text-muted">Cho người chưa có trong danh sách. Người này chỉ nhận email của phiếu thuộc đơn vị và chủ đề được tick dưới đây.</p>
+        <div class="grid sm:grid-cols-3 gap-2 mt-2">
           <input id="ten-nhan" class="field !py-2 min-w-0" maxlength="120" placeholder="Tên người nhận" aria-label="Tên người nhận" autocomplete="off" required />
           <input id="email-nhan" type="email" class="field !py-2 min-w-0" maxlength="200" placeholder="Địa chỉ email" aria-label="Địa chỉ email" autocomplete="off" required />
-          <button class="bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-4 py-2">Thêm</button>
+          <input id="chuc-vu-nhan" class="field !py-2 min-w-0" maxlength="120" placeholder="Chức vụ / nơi làm việc" aria-label="Chức vụ hoặc nơi làm việc, không bắt buộc" autocomplete="off" />
         </div>
+        <fieldset class="mt-3"><legend class="text-sm font-medium">Nhận phiếu của đơn vị</legend><div id="gan-don-vi" class="flex flex-wrap gap-x-5 mt-1"></div></fieldset>
+        <fieldset class="mt-2"><legend class="text-sm font-medium">Thuộc chủ đề</legend><div id="gan-chu-de" class="flex flex-wrap gap-x-5 mt-1"></div></fieldset>
+        <button class="mt-3 w-full sm:w-auto bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-6 py-2">Thêm</button>
       </form>
       <p id="dem" class="text-sm font-medium mt-4" aria-live="polite"></p>
       <div id="nguoi-nhan" class="mt-2 max-h-[65vh] overflow-y-auto"></div>
@@ -113,6 +116,26 @@ function count() {
   $('dem').textContent = `${$('nguoi-nhan').querySelectorAll('input:checked').length} người nhận email`;
 }
 
+// Ô tick chọn phạm vi khi thêm email khác
+function ganChips(box, items, isChecked) {
+  box.replaceChildren(...items.map(([value, text]) => {
+    const label = document.createElement('label');
+    label.className = 'flex items-center gap-2 py-1.5 cursor-pointer';
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.value = value;
+    tick.checked = isChecked(value);
+    tick.className = 'rounded text-primary';
+    label.append(tick, text);
+    return label;
+  }));
+}
+const ganGiaTri = id => [...$(id).querySelectorAll('input:checked')].map(box => box.value);
+function resetGan() {
+  ganChips($('gan-don-vi'), [...$('don-vi').options].map(o => [o.value, o.text]), ma => ma === $('don-vi').value);
+  ganChips($('gan-chu-de'), [...$('chu-de').options].map(o => [o.value, o.text]), () => true);
+}
+
 async function loadNguoiNhan() {
   if (!$('chu-de').value) return;
   const scope = { chu_de: $('chu-de').value, don_vi: $('don-vi').value };
@@ -128,7 +151,17 @@ async function loadNguoiNhan() {
     block.append(title, ...people.map(p => {
       const check = checkRow(
         p.ho_ten || p.ma_nv, [p.chuc_vu, p.bo_phan, p.email].filter(Boolean).join(' · '), p.nhan,
-        nhan => Customer.request('/api/customer/nguoi-nhan', json('PUT', { ...scope, ma_nv: p.ma_nv, nhan })));
+        async nhan => {
+          const saved = await Customer.request('/api/customer/nguoi-nhan', json('PUT', { ...scope, ma_nv: p.ma_nv, nhan }));
+          if (p.email_khac_id) loadNguoiNhan();      // cập nhật dòng "Đang nhận"
+          return saved;
+        });
+      if (p.email_khac_id) {
+        const scopeLine = document.createElement('span');
+        scopeLine.className = 'block text-sm text-primary-container';
+        scopeLine.textContent = p.dang_nhan ? `Đang nhận: ${p.dang_nhan}` : 'Chưa nhận ở đơn vị nào';
+        check.lastElementChild.append(scopeLine);
+      }
       return p.email_khac_id ? rowWithRemove(check, p.ho_ten, `/api/customer/email-khac/${p.email_khac_id}`, loadNguoiNhan) : check;
     }));
     return block;
@@ -199,10 +232,12 @@ async function loadChuDe() {
   const label = r => r.active ? r.ten : `${r.ten} (đang ẩn)`;
   select.replaceChildren(...rows.map(r => new Option(label(r), r.ten)));
   if (rows.some(r => r.ten === before)) select.value = before;
+  resetGan();
   if (select.value !== before) loadNguoiNhan();
 
   $('ds-chu-de').replaceChildren(...rows.map(r => danhMucRow(r, '/api/customer/chu-de', loadChuDe, saved => {
     [...select.options].find(o => o.value === r.ten).textContent = label(saved);
+    resetGan();
   })));
 }
 
@@ -230,8 +265,16 @@ $('them').addEventListener('submit', async event => {
 });
 $('them-email').addEventListener('submit', async event => {
   event.preventDefault();
-  const body = { ten: $('ten-nhan').value, email: $('email-nhan').value, chu_de: $('chu-de').value, don_vi: $('don-vi').value };
-  if (await run(() => Customer.request('/api/customer/email-khac', json('POST', body)))) { event.target.reset(); loadNguoiNhan(); }
+  const body = {
+    ten: $('ten-nhan').value, email: $('email-nhan').value, chuc_vu: $('chuc-vu-nhan').value,
+    chu_de: ganGiaTri('gan-chu-de'), don_vi: ganGiaTri('gan-don-vi'),
+  };
+  if (await run(() => Customer.request('/api/customer/email-khac', json('POST', body)))) {
+    event.target.reset();
+    resetGan();
+    await loadNguoiNhan();
+    $('nguoi-nhan').scrollTop = 0;      // nhóm "Email khác" nằm đầu danh sách
+  }
 });
 $('them-khu-vuc').addEventListener('submit', async event => {
   event.preventDefault();
@@ -242,6 +285,7 @@ $('them-khu-vuc').addEventListener('submit', async event => {
     if ($('kv-don-vi').value === body.don_vi) $('ds-khu-vuc').lastElementChild?.scrollIntoView({ block: 'nearest' });   // mục mới nằm cuối
   }
 });
+$('don-vi').addEventListener('change', resetGan);
 $('kv-don-vi').addEventListener('change', loadKhuVuc);
 $('them-chu-de').addEventListener('submit', async event => {
   event.preventDefault();

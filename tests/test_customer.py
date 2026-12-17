@@ -116,7 +116,7 @@ class CustomerTest(unittest.TestCase):
             "/api/customer/chu-de/{chu_de_id}": {"json": {"active": False}},
             "/api/customer/khu-vuc": {"json": {"don_vi": "XNM2", "ten": "X"}},
             "/api/customer/khu-vuc/{khu_vuc_id}": {"json": {"active": False}},
-            "/api/customer/email-khac": {"json": {"ten": "X", "email": "x@y.zz", "chu_de": "5S", "don_vi": "XNM2"}},
+            "/api/customer/email-khac": {"json": {"ten": "X", "email": "x@y.zz", "chu_de": ["5S"], "don_vi": ["XNM2"]}},
             "/api/customer/nguoi-nhan": {"json": {"chu_de": "5S", "don_vi": "XNM2", "ma_nv": "G2", "nhan": True}},
         }
         guest, staff, closed = self.client(), self.client("G2"), 0
@@ -266,21 +266,23 @@ class CustomerTest(unittest.TestCase):
 
     def test_extra_recipients(self) -> None:
         url, scope = "/api/customer/email-khac", {"chu_de": "5S", "don_vi": "XNM2"}
+        gan = {"chu_de": ["5S"], "don_vi": ["XNM2"]}
         admin = self.client("AD")
 
         def ticked(**changes):
             rows = admin.get("/api/customer/nguoi-nhan", params={**scope, **changes}).json()
             return {p["email"]: p for p in rows if p["nhan"]}
 
-        self.assertEqual(admin.post(url, json={**scope, "ten": "Khách A", "email": " a@khach.test "}).status_code, 201)
-        self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": "A@khach.test"}).status_code, 409)
-        self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": "G2@example.test"}).status_code, 409)
+        self.assertEqual(admin.post(url, json={**gan, "ten": "Khách A", "email": " a@khach.test ", "chuc_vu": "QA"}).status_code, 201)
+        self.assertEqual(admin.post(url, json={**gan, "ten": "B", "email": "A@khach.test"}).status_code, 409)
+        self.assertEqual(admin.post(url, json={**gan, "ten": "B", "email": "G2@example.test"}).status_code, 409)
         for bad in ("abc", "a@b", "a@b.cc,c@d.ee", "a@b.cc\r\nBcc: c@d.ee", "Tên <a@b.cc>", "ê@b.cc"):
-            self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": bad}).status_code, 422, bad)
-        self.assertEqual(admin.post(url, json={**scope, "ten": " ", "email": "b@b.cc"}).status_code, 422)
+            self.assertEqual(admin.post(url, json={**gan, "ten": "B", "email": bad}).status_code, 422, bad)
+        self.assertEqual(admin.post(url, json={**gan, "ten": " ", "email": "b@b.cc"}).status_code, 422)
 
         # Chỉ tick cho phạm vi đang chọn; phạm vi khác tick riêng
         row = ticked()["a@khach.test"]
+        self.assertEqual((row["chuc_vu"], row["dang_nhan"]), ("QA", "XNM2 (5S)"))
         self.assertNotIn("a@khach.test", ticked(don_vi="XNM3"))
         self.assertNotIn("a@khach.test", ticked(chu_de="Kỹ thuật"))
         nhan = {"chu_de": "Kỹ thuật", "don_vi": "XNM3", "ma_nv": row["ma_nv"], "nhan": True}
@@ -300,6 +302,14 @@ class CustomerTest(unittest.TestCase):
         self.assertEqual(admin.delete(f"{url}/{row['email_khac_id']}").status_code, 200)
         self.assertNotIn("a@khach.test", ticked())
         self.assertNotIn("a@khach.test", ticked(chu_de="Kỹ thuật", don_vi="XNM3"))
+
+        # Gán nhiều đơn vị, nhiều chủ đề ngay lúc thêm
+        for bad in ({"don_vi": []}, {"chu_de": []}, {"don_vi": ["XNM2", "X"]}, {"chu_de": ["5S", "X"]}):
+            self.assertEqual(admin.post(url, json={**gan, "ten": "B", "email": "b@b.cc", **bad}).status_code, 422, bad)
+        moi = [r["ten"] for r in admin.get("/api/customer/chu-de").json()]
+        self.assertEqual(admin.post(url, json={"ten": "B", "email": "b@b.cc", "don_vi": ["XNM2", "XNMDT"], "chu_de": moi}).status_code, 201)
+        self.assertEqual(ticked(chu_de="Chuyền treo", don_vi="XNMDT")["b@b.cc"]["dang_nhan"], "XNM2 (mọi chủ đề) · XNM Duy Trung (mọi chủ đề)")
+        self.assertNotIn("b@b.cc", ticked(don_vi="XNM3"))
 
     def test_concurrent_submits_get_distinct_codes(self) -> None:
         with ThreadPoolExecutor(8) as pool:
