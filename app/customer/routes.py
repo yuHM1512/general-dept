@@ -516,24 +516,32 @@ def set_nguoi_nhan(payload: NguoiNhanUpdate, request: Request, session: Session 
 @router.post("/api/customer/email-khac", response_model=OkOut, status_code=201)
 def add_email_khac(payload: EmailKhacIn, request: Request, session: Session = Depends(get_session)) -> OkOut:
     _require_admin(request)
-    _check_scope(payload.chu_de, payload.don_vi, session)
+    chu_de, don_vi = list(dict.fromkeys(payload.chu_de)), list(dict.fromkeys(payload.don_vi))
+    if not chu_de or not don_vi:
+        raise HTTPException(status_code=422, detail="Vui lòng chọn ít nhất một đơn vị và một chủ đề.")
+    for dv in don_vi:
+        for cd in chu_de:
+            _check_scope(cd, dv, session)
     ten = _clean(payload.ten, 120, "Tên người nhận")
     email = _clean(payload.email, 200, "Email")
+    chuc_vu = _clean(payload.chuc_vu, 120, "Chức vụ")
     if not ten:
         raise HTTPException(status_code=422, detail="Vui lòng nhập tên người nhận.")
     if not _EMAIL.fullmatch(email):
         raise HTTPException(status_code=422, detail="Email không hợp lệ.")
-    people = service.list_recipients(session, payload.chu_de, payload.don_vi)
+    people = service.list_recipients(session, chu_de[0], don_vi[0])
     trung = next((p for p in people if p.email.casefold() == email.casefold()), None)
     if trung:
         raise HTTPException(
             status_code=409,
             detail=f"Email này đã có trong danh sách: {trung.ho_ten or trung.ma_nv} ({trung.don_vi}). Tick vào tên đó để nhận email.",
         )
-    row = CustomerEmailKhac(ten=ten, email=email)
+    row = CustomerEmailKhac(ten=ten, email=email, chuc_vu=chuc_vu)
     session.add(row)
     session.flush()
-    session.add(CustomerNguoiNhan(chu_de=payload.chu_de, don_vi=payload.don_vi, ma_nv=row.ma_nhan, nhan=True))
+    session.add_all(
+        CustomerNguoiNhan(chu_de=cd, don_vi=dv, ma_nv=row.ma_nhan, nhan=True) for dv in don_vi for cd in chu_de
+    )
     session.commit()
     return OkOut()
 

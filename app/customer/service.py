@@ -209,6 +209,27 @@ def _default_recipient(employee: GeneralEmployee, don_vi: str) -> bool:
     return don_vi_of(employee.don_vi) == don_vi and chuc_vu in {"GĐXN", "PGĐXN", "SA"}
 
 
+def _dang_nhan(session: Session) -> dict[str, str]:
+    """Tóm tắt phạm vi nhận của từng email tự thêm, vd "XNM2 (mọi chủ đề) · XNM3 (5S, Kỹ thuật)"."""
+    chu_de = list_chu_de(session)
+    dang_hien = {cd.ten for cd in chu_de if cd.active}
+    nhan: dict[str, dict[str, set[str]]] = {}
+    for row in session.exec(
+        select(CustomerNguoiNhan).where(
+            CustomerNguoiNhan.ma_nv.startswith("EMAIL:"), CustomerNguoiNhan.nhan == True  # noqa: E712
+        )
+    ).all():
+        nhan.setdefault(row.ma_nv, {}).setdefault(row.don_vi, set()).add(row.chu_de)
+
+    def mo_ta(chon: set[str]) -> str:
+        return "mọi chủ đề" if dang_hien <= chon else ", ".join(cd.ten for cd in chu_de if cd.ten in chon)
+
+    return {
+        ma: " · ".join(f"{dv.ten} ({mo_ta(theo_don_vi[dv.ma])})" for dv in DON_VI if dv.ma in theo_don_vi)
+        for ma, theo_don_vi in nhan.items()
+    }
+
+
 def list_recipients(session: Session, chu_de: str, don_vi: str) -> list[NguoiNhanOut]:
     """Email admin tự thêm (mặc định không nhận) + mọi nhân sự có email, kèm trạng thái tick nhận email cho đơn vị phát sinh."""
     overrides = {
@@ -225,10 +246,12 @@ def list_recipients(session: Session, chu_de: str, don_vi: str) -> list[NguoiNha
         .order_by(GeneralEmployee.don_vi, GeneralEmployee.ho_ten)
     ).all()
     khac = session.exec(select(CustomerEmailKhac).order_by(CustomerEmailKhac.ten, CustomerEmailKhac.id)).all()
+    dang_nhan = _dang_nhan(session) if khac else {}
     return [
         NguoiNhanOut(
-            ma_nv=k.ma_nhan, ho_ten=k.ten, chuc_vu="", don_vi="Email khác", bo_phan="",
+            ma_nv=k.ma_nhan, ho_ten=k.ten, chuc_vu=k.chuc_vu, don_vi="Email khác", bo_phan="",
             email=k.email, nhan=overrides.get(k.ma_nhan, False), email_khac_id=k.id,
+            dang_nhan=dang_nhan.get(k.ma_nhan, ""),
         )
         for k in khac
     ] + [

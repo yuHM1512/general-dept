@@ -94,6 +94,7 @@ class CustomerEmailKhac(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     ten: str = Field(max_length=120)
     email: str = Field(max_length=200, unique=True)
+    chuc_vu: str = Field(default="", max_length=120)    # chức vụ / nơi làm việc, chỉ để nhận ra người này
 
     @property
     def ma_nhan(self) -> str:
