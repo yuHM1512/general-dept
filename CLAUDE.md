@@ -116,12 +116,12 @@ Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi st
 ### Khách hàng khai báo (`app/customer/`)
 
 - Đường dẫn mở (khai báo + xem): `is_public()` trong `routes.py`; mọi thao tác sửa qua middleware đăng nhập.
-- Đơn vị / khu vực / đơn vị thực hiện: hằng số trong `catalog.py`. Khách hàng (`customer_khach_hang`) và chủ đề (`customer_chu_de`): khởi tạo từ `*_MAC_DINH`, sau đó admin quản lý ở `/customer/cai-dat`.
-- Chủ đề: ẩn thì khách không chọn được, dashboard vẫn hiện nếu còn phiếu; đã có phiếu thì không xoá được; không đổi tên tiếng Việt vì nằm trong mã phiếu.
-- Phiếu khai báo và dashboard hiển thị song ngữ Việt / Anh. Tên tiếng Anh của danh mục cố định ở `catalog.TIENG_ANH` (thêm khu vực mới phải thêm ở đây), của chủ đề ở `customer_chu_de.ten_en`; nhãn giao diện qua `templates/customer/_bi.html` và hàm `bi()` trong `theo_doi.html`. DB, mã phiếu luôn lưu tiếng Việt.
+- Đơn vị / đơn vị thực hiện: hằng số trong `catalog.py`. Khách hàng (`customer_khach_hang`), chủ đề (`customer_chu_de`), khu vực theo đơn vị (`customer_khu_vuc`): khởi tạo từ `*_MAC_DINH`, sau đó admin quản lý ở `/customer/cai-dat`.
+- Chủ đề, khu vực: ẩn thì khách không chọn được, dashboard vẫn hiện nếu còn phiếu; đã có phiếu thì không xoá được; không đổi tên tiếng Việt vì nằm trong mã phiếu.
+- Phiếu khai báo và dashboard hiển thị song ngữ Việt / Anh. Tên tiếng Anh của danh mục cố định ở `catalog.TIENG_ANH`, của chủ đề và khu vực ở cột `ten_en` (khu vực cùng tên dùng chung bản dịch); nhãn giao diện qua `templates/customer/_bi.html` và hàm `bi()` trong `theo_doi.html`. DB, mã phiếu luôn lưu tiếng Việt.
 - Phiếu khai báo chủ yếu dùng trên điện thoại: kiểm tra ở khổ 390px trước. Dưới 640px, `Customer.combobox` mở thành bảng toàn màn hình (`.combo-panel` trong `_layout.html`).
 - Cập nhật phiếu: mọi tài khoản đã đăng nhập. Hoàn thành thì khoá trạng thái, chỉ admin mở lại hoặc xoá phiếu (`service.set_trang_thai`).
-- Email mặc định **tắt**, admin bật ở `/customer/cai-dat` (`customer_cai_dat.gui_email`). Khi bật: gửi nền sau khi lưu phiếu, dùng chung SMTP với `audit_reminders.py`; người nhận mặc định trong `service._default_recipient`.
+- Email mặc định **tắt**, admin bật ở `/customer/cai-dat` (`customer_cai_dat.gui_email`). Khi bật: gửi nền sau khi lưu phiếu, dùng chung SMTP với `audit_reminders.py`; người nhận mặc định trong `service._default_recipient`, email ngoài danh sách nhân sự ở `customer_email_khac` (tick theo chủ đề + đơn vị, chung bảng `customer_nguoi_nhan`).
 - Ảnh lưu ở `data/uploads/customer/<id phiếu>/` (không nằm trong `/static`), xem qua API.
 - Test: đặt `TEST_DATABASE_URL` (DB Postgres trống riêng cho test), cần `httpx`, chạy `python -m unittest tests.test_customer`.
 

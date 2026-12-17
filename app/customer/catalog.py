@@ -9,7 +9,7 @@ class DonVi:
     ma: str
     ten: str
     aliases: frozenset[str]        # cách ghi đơn vị này trong general_employees.don_vi
-    khu_vuc: tuple[str, ...]
+    khu_vuc: tuple[str, ...]        # chỉ để khởi tạo customer_khu_vuc, sau đó admin quản lý ở /customer/cai-dat
 
 
 def _to_may(names: str) -> tuple[str, ...]:
