@@ -18,8 +18,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.customer.catalog import CHU_DE_MAC_DINH, DON_VI_BY_MA, KHACH_HANG_MAC_DINH, TIENG_ANH, TRANG_THAI, don_vi_of
-from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
+from app.customer.catalog import CHU_DE_MAC_DINH, DON_VI, DON_VI_BY_MA, KHACH_HANG_MAC_DINH, TIENG_ANH, TRANG_THAI, don_vi_of
+from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerEmailKhac, CustomerKhachHang, CustomerKhuVuc, CustomerNguoiNhan, CustomerPhieu
 from app.customer.schemas import NguoiNhanOut, PhieuOut
 from app.models import GeneralEmployee
 from app.settings import settings
@@ -210,7 +210,7 @@ def _default_recipient(employee: GeneralEmployee, don_vi: str) -> bool:
 
 
 def list_recipients(session: Session, chu_de: str, don_vi: str) -> list[NguoiNhanOut]:
-    """Mọi nhân sự có email, kèm trạng thái tick nhận email cho đơn vị phát sinh."""
+    """Email admin tự thêm (mặc định không nhận) + mọi nhân sự có email, kèm trạng thái tick nhận email cho đơn vị phát sinh."""
     overrides = {
         row.ma_nv: row.nhan
         for row in session.exec(
@@ -224,7 +224,14 @@ def list_recipients(session: Session, chu_de: str, don_vi: str) -> list[NguoiNha
         .where(GeneralEmployee.email != "")
         .order_by(GeneralEmployee.don_vi, GeneralEmployee.ho_ten)
     ).all()
+    khac = session.exec(select(CustomerEmailKhac).order_by(CustomerEmailKhac.ten, CustomerEmailKhac.id)).all()
     return [
+        NguoiNhanOut(
+            ma_nv=k.ma_nhan, ho_ten=k.ten, chuc_vu="", don_vi="Email khác", bo_phan="",
+            email=k.email, nhan=overrides.get(k.ma_nhan, False), email_khac_id=k.id,
+        )
+        for k in khac
+    ] + [
         NguoiNhanOut(
             ma_nv=e.ma_nv, ho_ten=e.ho_ten, chuc_vu=e.chuc_vu, don_vi=e.don_vi, bo_phan=e.bo_phan,
             email=e.email.strip(), nhan=overrides.get(e.ma_nv, _default_recipient(e, don_vi)),
@@ -317,7 +324,7 @@ def send_phieu_email(phieu_id: int) -> None:
         logger.exception("Lỗi khi xử lý email phiếu khách hàng #%s", phieu_id)
 
 
-# ─── Danh mục khách hàng, chủ đề ─────────────────────────────────────────────
+# ─── Danh mục khách hàng, chủ đề, khu vực ────────────────────────────────────
 
 def seed_danh_muc(engine) -> None:
     with Session(engine) as session:
@@ -325,6 +332,11 @@ def seed_danh_muc(engine) -> None:
             session.add_all(CustomerKhachHang(ten=ten) for ten in KHACH_HANG_MAC_DINH)
         if not session.exec(select(CustomerChuDe.id).limit(1)).first():
             session.add_all(CustomerChuDe(ten=ten, ten_en=en) for ten, en in CHU_DE_MAC_DINH.items())
+        da_co = set(session.exec(select(CustomerKhuVuc.don_vi).distinct()).all())
+        session.add_all(
+            CustomerKhuVuc(don_vi=dv.ma, ten=ten, ten_en=TIENG_ANH.get(ten, ""))
+            for dv in DON_VI if dv.ma not in da_co for ten in dv.khu_vuc
+        )
         session.commit()
 
 
@@ -332,12 +344,21 @@ def list_chu_de(session: Session) -> list[CustomerChuDe]:
     return list(session.exec(select(CustomerChuDe).order_by(CustomerChuDe.id)).all())
 
 
-def tieng_anh(chu_de: list[CustomerChuDe]) -> dict[str, str]:
-    """Bản dịch cho giao diện: danh mục cố định + chủ đề do admin quản lý."""
-    return TIENG_ANH | {cd.ten: cd.ten_en for cd in chu_de if cd.ten_en}
+def list_khu_vuc(session: Session, don_vi: str | None = None) -> list[CustomerKhuVuc]:
+    query = select(CustomerKhuVuc).order_by(CustomerKhuVuc.id)
+    if don_vi is not None:
+        query = query.where(CustomerKhuVuc.don_vi == don_vi)
+    return list(session.exec(query).all())
 
 
-def require_other_active(session: Session, row: CustomerChuDe) -> None:
-    """Chủ đề là mục bắt buộc trên phiếu: ẩn hết thì khách không gửi được."""
-    if row.active and not any(cd.active for cd in list_chu_de(session) if cd.id != row.id):
-        raise HTTPException(status_code=409, detail="Phải còn ít nhất một chủ đề đang hiện trên phiếu.")
+def tieng_anh(session: Session) -> dict[str, str]:
+    """Bản dịch cho giao diện: danh mục cố định + khu vực, chủ đề do admin quản lý."""
+    khu_vuc = {kv.ten: kv.ten_en for kv in list_khu_vuc(session)}
+    chu_de = {cd.ten: cd.ten_en for cd in list_chu_de(session) if cd.ten_en}
+    return {ten: en for ten, en in (TIENG_ANH | khu_vuc | chu_de).items() if en}
+
+
+def require_other_active(row: CustomerChuDe | CustomerKhuVuc, rows: list) -> None:
+    """Mục bắt buộc trên phiếu: ẩn hết thì khách không gửi được."""
+    if row.active and not any(r.active for r in rows if r.id != row.id):
+        raise HTTPException(status_code=409, detail="Phải còn ít nhất một mục đang hiện trên phiếu.")

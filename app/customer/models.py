@@ -27,6 +27,19 @@ class CustomerChuDe(SQLModel, table=True):
     active: bool = Field(default=True)
 
 
+class CustomerKhuVuc(SQLModel, table=True):
+    """Khu vực / bộ phận của từng đơn vị. Ẩn giống chủ đề."""
+
+    __tablename__ = "customer_khu_vuc"
+    __table_args__ = (UniqueConstraint("don_vi", "ten", name="uq_customer_khu_vuc_don_vi_ten"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    don_vi: str = Field(max_length=30)                  # mã trong catalog.DON_VI
+    ten: str = Field(max_length=60)
+    ten_en: str = Field(default="", max_length=60)      # cùng tên ở các đơn vị thì cùng bản dịch
+    active: bool = Field(default=True)
+
+
 class CustomerPhieu(SQLModel, table=True):
     """Một phiếu = một vấn đề khách hàng khai báo, kèm phần xử lý (HĐKP) của nhà máy."""
 
@@ -73,6 +86,21 @@ class CustomerCaiDat(SQLModel, table=True):
     gui_email: bool = Field(default=False)
 
 
+class CustomerEmailKhac(SQLModel, table=True):
+    """Người nhận email không có trong danh sách nhân sự. Tick theo chủ đề + đơn vị nằm ở CustomerNguoiNhan."""
+
+    __tablename__ = "customer_email_khac"
+
+    id: int | None = Field(default=None, primary_key=True)
+    ten: str = Field(max_length=120)
+    email: str = Field(max_length=200, unique=True)
+
+    @property
+    def ma_nhan(self) -> str:
+        """Khoá thay cho ma_nv trong customer_nguoi_nhan."""
+        return f"EMAIL:{self.id}"
+
+
 class CustomerNguoiNhan(SQLModel, table=True):
     """Tick nhận email khác với mặc định. Không có dòng = theo quy tắc mặc định trong service."""
 
@@ -80,5 +108,5 @@ class CustomerNguoiNhan(SQLModel, table=True):
 
     chu_de: str = Field(primary_key=True, max_length=30)
     don_vi: str = Field(primary_key=True, max_length=30)
-    ma_nv: str = Field(primary_key=True, max_length=16)
+    ma_nv: str = Field(primary_key=True, max_length=16)     # hoặc CustomerEmailKhac.ma_nhan
     nhan: bool

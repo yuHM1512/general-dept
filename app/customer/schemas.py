@@ -54,14 +54,18 @@ class ChuDeIn(BaseModel):
     ten_en: str = Field(default="", max_length=200)
 
 
-class ChuDeUpdate(BaseModel):
-    """Chỉ gửi trường cần đổi. Không cho đổi tên tiếng Việt vì mã phiếu cũ đã chứa tên này."""
+class KhuVucIn(ChuDeIn):
+    don_vi: str
+
+
+class DanhMucUpdate(BaseModel):
+    """Chủ đề hoặc khu vực. Chỉ gửi trường cần đổi. Không cho đổi tên tiếng Việt vì mã phiếu cũ đã chứa tên này."""
 
     active: bool | None = None
     ten_en: str | None = Field(default=None, max_length=200)
 
 
-class ChuDeOut(BaseModel):
+class DanhMucOut(BaseModel):
     id: int
     ten: str
     ten_en: str
@@ -76,6 +80,16 @@ class NguoiNhanOut(BaseModel):
     bo_phan: str
     email: str
     nhan: bool
+    email_khac_id: int | None = None      # chỉ có với email admin tự thêm
+
+
+class EmailKhacIn(BaseModel):
+    """Thêm email và tick nhận luôn cho chủ đề + đơn vị đang chọn."""
+
+    ten: str = Field(max_length=300)
+    email: str = Field(max_length=300)
+    chu_de: str
+    don_vi: str
 
 
 class NguoiNhanUpdate(BaseModel):

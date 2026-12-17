@@ -50,13 +50,15 @@ class CustomerTest(unittest.TestCase):
         from sqlmodel import Session
 
         from app.customer import service
-        from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerNguoiNhan, CustomerPhieu
+        from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerEmailKhac, CustomerKhuVuc, CustomerNguoiNhan, CustomerPhieu
 
         with Session(self.engine) as session:
             session.exec(delete(CustomerPhieu))
             session.exec(delete(CustomerNguoiNhan))
             session.exec(delete(CustomerCaiDat))
             session.exec(delete(CustomerChuDe))
+            session.exec(delete(CustomerEmailKhac))
+            session.exec(delete(CustomerKhuVuc))
             session.commit()
         service.seed_danh_muc(self.engine)
         service._rate_hits.clear()
@@ -112,6 +114,9 @@ class CustomerTest(unittest.TestCase):
             "/api/customer/khach-hang/{khach_hang_id}": {"json": {"active": False}},
             "/api/customer/chu-de": {"json": {"ten": "X"}},
             "/api/customer/chu-de/{chu_de_id}": {"json": {"active": False}},
+            "/api/customer/khu-vuc": {"json": {"don_vi": "XNM2", "ten": "X"}},
+            "/api/customer/khu-vuc/{khu_vuc_id}": {"json": {"active": False}},
+            "/api/customer/email-khac": {"json": {"ten": "X", "email": "x@y.zz", "chu_de": "5S", "don_vi": "XNM2"}},
             "/api/customer/nguoi-nhan": {"json": {"chu_de": "5S", "don_vi": "XNM2", "ma_nv": "G2", "nhan": True}},
         }
         guest, staff, closed = self.client(), self.client("G2"), 0
@@ -120,14 +125,14 @@ class CustomerTest(unittest.TestCase):
                 key = (method, route.path)
                 if key in guest_allowed:
                     continue
-                url = route.path.format(phieu_id=1, khach_hang_id=1, chu_de_id=1, name="a.png") if "{" in route.path else route.path
+                url = route.path.format(phieu_id=1, khach_hang_id=1, chu_de_id=1, email_khac_id=1, khu_vuc_id=1, name="a.png") if "{" in route.path else route.path
                 kwargs = valid.get(route.path, {}) if method in {"POST", "PUT", "PATCH"} else {"params": {"chu_de": "5S", "don_vi": "XNM2"}}
                 with self.subTest(key):
                     closed += 1
                     self.assertIn(guest.request(method, url, **kwargs).status_code, {303, 401})
                     if key not in staff_allowed:
                         self.assertEqual(staff.request(method, url, **kwargs).status_code, 403)
-        self.assertGreaterEqual(closed, 16)
+        self.assertGreaterEqual(closed, 22)
 
     def test_customer_pages_are_bilingual(self) -> None:
         from app.customer.catalog import DON_VI, DON_VI_THUC_HIEN, TIENG_ANH, TRANG_THAI
@@ -213,6 +218,88 @@ class CustomerTest(unittest.TestCase):
             self.assertEqual(admin.patch(f"{url}/{row['id']}", json={"active": False}).status_code, 200)
         self.assertEqual(admin.patch(f"{url}/{last['id']}", json={"active": False}).status_code, 409)
         self.assertEqual(admin.delete(f"{url}/{last['id']}").status_code, 409)
+
+    def test_admin_manages_areas(self) -> None:
+        from app.customer.catalog import DON_VI
+
+        url = "/api/customer/khu-vuc"
+        admin, guest = self.client("AD"), self.client()
+
+        def areas(don_vi):
+            return {r["ten"]: r for r in admin.get(url, params={"don_vi": don_vi}).json()}
+
+        for dv in DON_VI:
+            self.assertEqual(tuple(areas(dv.ma)), dv.khu_vuc)
+
+        # Thêm: chỉ thuộc đơn vị đã chọn
+        new = admin.post(url, json={"don_vi": "XNM2", "ten": " Phòng  Lab ", "ten_en": "Lab room"}).json()
+        self.assertEqual(new["ten"], "Phòng Lab")
+        self.assertEqual(admin.post(url, json={"don_vi": "XNM2", "ten": "PHÒNG LAB"}).status_code, 409)
+        for bad in ({"don_vi": "X", "ten": "A"}, {"don_vi": "XNM2", "ten": " "}, {"don_vi": "XNM2", "ten": "x" * 61}):
+            self.assertEqual(admin.post(url, json=bad).status_code, 422, bad)
+        self.assertNotIn("Phòng Lab", areas("XNM3"))
+        self.assertIn("Lab room", guest.get("/customer").text)
+        self.assertEqual(self.submit(don_vi="XNM3", khu_vuc="Phòng Lab").status_code, 422)
+        self.assertIn(" - XNM2 - Phòng Lab - #1", self.submit(khu_vuc="Phòng Lab").json()["ma_phieu"])
+
+        # Cùng tên ở đơn vị khác dùng chung bản dịch; xoá trống thì hết dịch, kể cả tên có sẵn trong catalog
+        self.assertEqual(admin.post(url, json={"don_vi": "XNM3", "ten": "Phòng Lab"}).json()["ten_en"], "Lab room")
+        admin.patch(f"{url}/{new['id']}", json={"ten_en": "Laboratory"})
+        self.assertEqual(areas("XNM3")["Phòng Lab"]["ten_en"], "Laboratory")
+        self.assertIn("Laboratory", guest.get("/customer/theo-doi").text)
+        admin.patch(f"{url}/{areas('XNM2')['Tổ Cắt']['id']}", json={"ten_en": ""})
+        self.assertNotIn("Cutting workshop", guest.get("/customer").text)
+
+        # Ẩn / xoá theo từng đơn vị
+        self.assertFalse(admin.patch(f"{url}/{new['id']}", json={"active": False}).json()["active"])
+        self.assertEqual(self.submit(khu_vuc="Phòng Lab").status_code, 422)
+        self.assertEqual(self.submit(don_vi="XNM3", khu_vuc="Phòng Lab").status_code, 201)
+        self.assertEqual(admin.delete(f"{url}/{new['id']}").status_code, 409)       # đã có phiếu
+        self.assertEqual(admin.delete(f"{url}/{areas('XNM2')['Tổ May 1/2']['id']}").status_code, 200)
+        self.assertNotIn("Tổ May 1/2", areas("XNM2"))
+
+        *others, last = areas("XNV2").values()
+        for row in others:
+            self.assertEqual(admin.patch(f"{url}/{row['id']}", json={"active": False}).status_code, 200)
+        self.assertEqual(admin.patch(f"{url}/{last['id']}", json={"active": False}).status_code, 409)
+        self.assertEqual(admin.delete(f"{url}/{last['id']}").status_code, 409)
+
+    def test_extra_recipients(self) -> None:
+        url, scope = "/api/customer/email-khac", {"chu_de": "5S", "don_vi": "XNM2"}
+        admin = self.client("AD")
+
+        def ticked(**changes):
+            rows = admin.get("/api/customer/nguoi-nhan", params={**scope, **changes}).json()
+            return {p["email"]: p for p in rows if p["nhan"]}
+
+        self.assertEqual(admin.post(url, json={**scope, "ten": "Khách A", "email": " a@khach.test "}).status_code, 201)
+        self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": "A@khach.test"}).status_code, 409)
+        self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": "G2@example.test"}).status_code, 409)
+        for bad in ("abc", "a@b", "a@b.cc,c@d.ee", "a@b.cc\r\nBcc: c@d.ee", "Tên <a@b.cc>", "ê@b.cc"):
+            self.assertEqual(admin.post(url, json={**scope, "ten": "B", "email": bad}).status_code, 422, bad)
+        self.assertEqual(admin.post(url, json={**scope, "ten": " ", "email": "b@b.cc"}).status_code, 422)
+
+        # Chỉ tick cho phạm vi đang chọn; phạm vi khác tick riêng
+        row = ticked()["a@khach.test"]
+        self.assertNotIn("a@khach.test", ticked(don_vi="XNM3"))
+        self.assertNotIn("a@khach.test", ticked(chu_de="Kỹ thuật"))
+        nhan = {"chu_de": "Kỹ thuật", "don_vi": "XNM3", "ma_nv": row["ma_nv"], "nhan": True}
+        self.assertEqual(admin.put("/api/customer/nguoi-nhan", json=nhan).status_code, 200)
+        self.assertIn("a@khach.test", ticked(chu_de="Kỹ thuật", don_vi="XNM3"))
+        self.assertEqual(admin.put("/api/customer/nguoi-nhan", json={**nhan, "ma_nv": "EMAIL:0"}).status_code, 404)
+
+        sent = []
+        admin.put("/api/customer/cai-dat", json={"gui_email": True})
+        with patch("app.audit_reminders.smtp_is_configured", return_value=True), \
+                patch("app.audit_reminders._send_message", side_effect=sent.append):
+            self.submit()
+            self.submit(don_vi="XNM3", khu_vuc="Tổ Cắt")
+        self.assertIn("a@khach.test", sent[0]["To"])
+        self.assertNotIn("a@khach.test", sent[1]["To"])
+
+        self.assertEqual(admin.delete(f"{url}/{row['email_khac_id']}").status_code, 200)
+        self.assertNotIn("a@khach.test", ticked())
+        self.assertNotIn("a@khach.test", ticked(chu_de="Kỹ thuật", don_vi="XNM3"))
 
     def test_concurrent_submits_get_distinct_codes(self) -> None:
         with ThreadPoolExecutor(8) as pool:

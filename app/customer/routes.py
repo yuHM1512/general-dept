@@ -12,15 +12,25 @@ from sqlmodel import Session, delete, select
 
 from app.customer import service
 from app.customer.catalog import DON_VI, DON_VI_BY_MA, DON_VI_THUC_HIEN, TRANG_THAI
-from app.customer.models import CustomerCaiDat, CustomerChuDe, CustomerKhachHang, CustomerNguoiNhan, CustomerPhieu
+from app.customer.models import (
+    CustomerCaiDat,
+    CustomerChuDe,
+    CustomerEmailKhac,
+    CustomerKhachHang,
+    CustomerKhuVuc,
+    CustomerNguoiNhan,
+    CustomerPhieu,
+)
 from app.customer.schemas import (
     CaiDat,
     ChuDeIn,
-    ChuDeOut,
-    ChuDeUpdate,
+    DanhMucOut,
+    DanhMucUpdate,
+    EmailKhacIn,
     KhachHangIn,
     KhachHangOut,
     KhachHangUpdate,
+    KhuVucIn,
     NguoiNhanOut,
     NguoiNhanUpdate,
     OkOut,
@@ -29,10 +39,13 @@ from app.customer.schemas import (
     TrangThaiUpdate,
 )
 from app.db import get_session
-from app.models import GeneralEmployee
 
 _PUBLIC_PAGES = frozenset({"/customer", "/customer/", "/customer/phieu", "/customer/theo-doi"})
 _PUBLIC_READ = re.compile(r"/api/customer/phieu(/\d+/anh/[\w.]+)?")
+
+
+# Chỉ một địa chỉ ASCII: giá trị này đi thẳng vào dòng "To" của email.
+_EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
 def is_public(method: str, path: str) -> bool:
@@ -78,16 +91,19 @@ def form_page(request: Request, session: Session = Depends(get_session)) -> HTML
         .where(CustomerKhachHang.active == True)  # noqa: E712
         .order_by(CustomerKhachHang.ten)
     ).all()
-    chu_de = service.list_chu_de(session)
+    khu_vuc: dict[str, list[str]] = {dv.ma: [] for dv in DON_VI}
+    for kv in service.list_khu_vuc(session):
+        if kv.active and kv.don_vi in khu_vuc:
+            khu_vuc[kv.don_vi].append(kv.ten)
     return templates.TemplateResponse(
         "customer/form.html",
         {
             "request": request,
             "khach_hang": khach_hang,
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
-            "khu_vuc": {dv.ma: dv.khu_vuc for dv in DON_VI},
-            "chu_de": [cd.ten for cd in chu_de if cd.active],
-            "tieng_anh": service.tieng_anh(chu_de),
+            "khu_vuc": khu_vuc,
+            "chu_de": [cd.ten for cd in service.list_chu_de(session) if cd.active],
+            "tieng_anh": service.tieng_anh(session),
             "max_images": service.MAX_IMAGES,
         },
     )
@@ -120,7 +136,7 @@ def submit_phieu(
         raise HTTPException(status_code=422, detail="Vui lòng nhập họ và tên. / Please enter your full name.")
     if don_vi not in DON_VI_BY_MA:
         raise HTTPException(status_code=422, detail="Vui lòng chọn đơn vị. / Please select a factory.")
-    if khu_vuc not in DON_VI_BY_MA[don_vi].khu_vuc:
+    if khu_vuc not in {kv.ten for kv in service.list_khu_vuc(session, don_vi) if kv.active}:
         raise HTTPException(status_code=422, detail="Vui lòng chọn khu vực thuộc đơn vị đã chọn. / Please select an area of that factory.")
     if not chu_de:
         raise HTTPException(status_code=422, detail="Vui lòng chọn chủ đề. / Please select a topic.")
@@ -156,7 +172,7 @@ def tracking_page(request: Request, session: Session = Depends(get_session)) -> 
             "don_vi": [{"value": dv.ma, "label": dv.ten} for dv in DON_VI],
             "don_vi_thuc_hien": DON_VI_THUC_HIEN,
             "trang_thai": TRANG_THAI,
-            "tieng_anh": service.tieng_anh(chu_de),
+            "tieng_anh": service.tieng_anh(session),
             "max_images": service.MAX_IMAGES,
         },
     )
@@ -333,8 +349,8 @@ def delete_khach_hang(khach_hang_id: int, request: Request, session: Session = D
     return OkOut()
 
 
-def _chu_de_out(row: CustomerChuDe) -> ChuDeOut:
-    return ChuDeOut(id=int(row.id), ten=row.ten, ten_en=row.ten_en, active=row.active)
+def _danh_muc_out(row: CustomerChuDe | CustomerKhuVuc) -> DanhMucOut:
+    return DanhMucOut(id=int(row.id), ten=row.ten, ten_en=row.ten_en, active=row.active)
 
 
 def _get_chu_de(chu_de_id: int, session: Session) -> CustomerChuDe:
@@ -344,14 +360,14 @@ def _get_chu_de(chu_de_id: int, session: Session) -> CustomerChuDe:
     return row
 
 
-@router.get("/api/customer/chu-de", response_model=list[ChuDeOut])
-def list_chu_de(request: Request, session: Session = Depends(get_session)) -> list[ChuDeOut]:
+@router.get("/api/customer/chu-de", response_model=list[DanhMucOut])
+def list_chu_de(request: Request, session: Session = Depends(get_session)) -> list[DanhMucOut]:
     _require_admin(request)
-    return [_chu_de_out(row) for row in service.list_chu_de(session)]
+    return [_danh_muc_out(row) for row in service.list_chu_de(session)]
 
 
-@router.post("/api/customer/chu-de", response_model=ChuDeOut, status_code=201)
-def add_chu_de(payload: ChuDeIn, request: Request, session: Session = Depends(get_session)) -> ChuDeOut:
+@router.post("/api/customer/chu-de", response_model=DanhMucOut, status_code=201)
+def add_chu_de(payload: ChuDeIn, request: Request, session: Session = Depends(get_session)) -> DanhMucOut:
     _require_admin(request)
     ten = _clean(payload.ten, 30, "Tên chủ đề")
     if not ten:
@@ -362,25 +378,25 @@ def add_chu_de(payload: ChuDeIn, request: Request, session: Session = Depends(ge
     session.add(row)
     session.commit()
     session.refresh(row)
-    return _chu_de_out(row)
+    return _danh_muc_out(row)
 
 
-@router.patch("/api/customer/chu-de/{chu_de_id}", response_model=ChuDeOut)
+@router.patch("/api/customer/chu-de/{chu_de_id}", response_model=DanhMucOut)
 def update_chu_de(
-    chu_de_id: int, payload: ChuDeUpdate, request: Request, session: Session = Depends(get_session)
-) -> ChuDeOut:
+    chu_de_id: int, payload: DanhMucUpdate, request: Request, session: Session = Depends(get_session)
+) -> DanhMucOut:
     _require_admin(request)
     row = _get_chu_de(chu_de_id, session)
     if payload.ten_en is not None:
         row.ten_en = _clean(payload.ten_en, 60, "Tên tiếng Anh")
     if payload.active is not None:
         if not payload.active:
-            service.require_other_active(session, row)
+            service.require_other_active(row, service.list_chu_de(session))
         row.active = payload.active
     session.add(row)
     session.commit()
     session.refresh(row)
-    return _chu_de_out(row)
+    return _danh_muc_out(row)
 
 
 @router.delete("/api/customer/chu-de/{chu_de_id}", response_model=OkOut)
@@ -390,8 +406,83 @@ def delete_chu_de(chu_de_id: int, request: Request, session: Session = Depends(g
     row = _get_chu_de(chu_de_id, session)
     if session.exec(select(CustomerPhieu.id).where(CustomerPhieu.chu_de == row.ten).limit(1)).first():
         raise HTTPException(status_code=409, detail=f"Chủ đề “{row.ten}” đã có phiếu nên không xoá được. Bỏ tick để ẩn khỏi phiếu.")
-    service.require_other_active(session, row)
+    service.require_other_active(row, service.list_chu_de(session))
     session.exec(delete(CustomerNguoiNhan).where(CustomerNguoiNhan.chu_de == row.ten))
+    session.delete(row)
+    session.commit()
+    return OkOut()
+
+
+def _get_khu_vuc(khu_vuc_id: int, session: Session) -> CustomerKhuVuc:
+    row = session.get(CustomerKhuVuc, khu_vuc_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy khu vực.")
+    return row
+
+
+def _set_khu_vuc_en(ten: str, ten_en: str, session: Session) -> None:
+    """Dashboard dịch theo tên nên khu vực cùng tên ở mọi đơn vị dùng chung một bản dịch."""
+    for row in session.exec(select(CustomerKhuVuc).where(CustomerKhuVuc.ten == ten)).all():
+        row.ten_en = ten_en
+        session.add(row)
+
+
+@router.get("/api/customer/khu-vuc", response_model=list[DanhMucOut])
+def list_khu_vuc(don_vi: str, request: Request, session: Session = Depends(get_session)) -> list[DanhMucOut]:
+    _require_admin(request)
+    return [_danh_muc_out(row) for row in service.list_khu_vuc(session, don_vi)]
+
+
+@router.post("/api/customer/khu-vuc", response_model=DanhMucOut, status_code=201)
+def add_khu_vuc(payload: KhuVucIn, request: Request, session: Session = Depends(get_session)) -> DanhMucOut:
+    _require_admin(request)
+    if payload.don_vi not in DON_VI_BY_MA:
+        raise HTTPException(status_code=422, detail="Đơn vị không hợp lệ.")
+    ten = _clean(payload.ten, 60, "Tên khu vực")
+    ten_en = _clean(payload.ten_en, 60, "Tên tiếng Anh")
+    if not ten:
+        raise HTTPException(status_code=422, detail="Vui lòng nhập tên khu vực.")
+    rows = service.list_khu_vuc(session)
+    if ten.casefold() in {kv.ten.casefold() for kv in rows if kv.don_vi == payload.don_vi}:
+        raise HTTPException(status_code=409, detail="Khu vực này đã có trong đơn vị.")
+    if ten_en:
+        _set_khu_vuc_en(ten, ten_en, session)
+    else:
+        ten_en = next((kv.ten_en for kv in rows if kv.ten == ten), "")
+    row = CustomerKhuVuc(don_vi=payload.don_vi, ten=ten, ten_en=ten_en)
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return _danh_muc_out(row)
+
+
+@router.patch("/api/customer/khu-vuc/{khu_vuc_id}", response_model=DanhMucOut)
+def update_khu_vuc(
+    khu_vuc_id: int, payload: DanhMucUpdate, request: Request, session: Session = Depends(get_session)
+) -> DanhMucOut:
+    _require_admin(request)
+    row = _get_khu_vuc(khu_vuc_id, session)
+    if payload.ten_en is not None:
+        _set_khu_vuc_en(row.ten, _clean(payload.ten_en, 60, "Tên tiếng Anh"), session)
+    if payload.active is not None:
+        if not payload.active:
+            service.require_other_active(row, service.list_khu_vuc(session, row.don_vi))
+        row.active = payload.active
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return _danh_muc_out(row)
+
+
+@router.delete("/api/customer/khu-vuc/{khu_vuc_id}", response_model=OkOut)
+def delete_khu_vuc(khu_vuc_id: int, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    """Chỉ xoá khu vực chưa có phiếu, như chủ đề."""
+    _require_admin(request)
+    row = _get_khu_vuc(khu_vuc_id, session)
+    co_phieu = select(CustomerPhieu.id).where(CustomerPhieu.don_vi == row.don_vi, CustomerPhieu.khu_vuc == row.ten)
+    if session.exec(co_phieu.limit(1)).first():
+        raise HTTPException(status_code=409, detail=f"Khu vực “{row.ten}” đã có phiếu nên không xoá được. Bỏ tick để ẩn khỏi phiếu.")
+    service.require_other_active(row, service.list_khu_vuc(session, row.don_vi))
     session.delete(row)
     session.commit()
     return OkOut()
@@ -415,8 +506,46 @@ def get_nguoi_nhan(
 def set_nguoi_nhan(payload: NguoiNhanUpdate, request: Request, session: Session = Depends(get_session)) -> OkOut:
     _require_admin(request)
     _check_scope(payload.chu_de, payload.don_vi, session)
-    if not session.get(GeneralEmployee, payload.ma_nv):
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên.")
+    if payload.ma_nv not in {p.ma_nv for p in service.list_recipients(session, payload.chu_de, payload.don_vi)}:
+        raise HTTPException(status_code=404, detail="Không tìm thấy người nhận.")
     session.merge(CustomerNguoiNhan(**payload.model_dump()))
+    session.commit()
+    return OkOut()
+
+
+@router.post("/api/customer/email-khac", response_model=OkOut, status_code=201)
+def add_email_khac(payload: EmailKhacIn, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    _require_admin(request)
+    _check_scope(payload.chu_de, payload.don_vi, session)
+    ten = _clean(payload.ten, 120, "Tên người nhận")
+    email = _clean(payload.email, 200, "Email")
+    if not ten:
+        raise HTTPException(status_code=422, detail="Vui lòng nhập tên người nhận.")
+    if not _EMAIL.fullmatch(email):
+        raise HTTPException(status_code=422, detail="Email không hợp lệ.")
+    people = service.list_recipients(session, payload.chu_de, payload.don_vi)
+    trung = next((p for p in people if p.email.casefold() == email.casefold()), None)
+    if trung:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Email này đã có trong danh sách: {trung.ho_ten or trung.ma_nv} ({trung.don_vi}). Tick vào tên đó để nhận email.",
+        )
+    row = CustomerEmailKhac(ten=ten, email=email)
+    session.add(row)
+    session.flush()
+    session.add(CustomerNguoiNhan(chu_de=payload.chu_de, don_vi=payload.don_vi, ma_nv=row.ma_nhan, nhan=True))
+    session.commit()
+    return OkOut()
+
+
+@router.delete("/api/customer/email-khac/{email_khac_id}", response_model=OkOut)
+def delete_email_khac(email_khac_id: int, request: Request, session: Session = Depends(get_session)) -> OkOut:
+    """Xoá khỏi mọi chủ đề và đơn vị."""
+    _require_admin(request)
+    row = session.get(CustomerEmailKhac, email_khac_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy email.")
+    session.exec(delete(CustomerNguoiNhan).where(CustomerNguoiNhan.ma_nv == row.ma_nhan))
+    session.delete(row)
     session.commit()
     return OkOut()
