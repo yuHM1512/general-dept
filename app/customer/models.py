@@ -41,7 +41,7 @@ class CustomerKhuVuc(SQLModel, table=True):
 
 
 class CustomerPhieu(SQLModel, table=True):
-    """Một phiếu = một vấn đề khách hàng khai báo, kèm phần xử lý (HĐKP) của nhà máy."""
+    """Một phiếu = một vấn đề khách hàng phản hồi, kèm phần xử lý (HĐKP) của nhà máy."""
 
     __tablename__ = "customer_phieu"
     __table_args__ = (UniqueConstraint("ma_phieu", name="uq_customer_phieu_ma"),)
@@ -51,7 +51,7 @@ class CustomerPhieu(SQLModel, table=True):
     ngay: date = Field(index=True)                # ngày theo giờ Việt Nam
     so_thu_tu: int                                # số thứ tự theo chủ đề + ngày + khu vực
 
-    # Khách hàng khai báo
+    # Khách hàng phản hồi
     khach_hang: str = Field(max_length=120)
     ho_ten: str = Field(max_length=120)
     don_vi: str = Field(max_length=30, index=True)

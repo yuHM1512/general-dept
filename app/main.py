@@ -184,7 +184,7 @@ async def _require_login(request: Request, call_next):
     if path == OUTPUT_PUSH_PATH and request.method == "POST":
         return await call_next(request)
 
-    # Khách hàng không có mã NV: khai báo và xem tổng hợp không cần đăng nhập
+    # Khách hàng không có mã NV: phản hồi và xem tổng hợp không cần đăng nhập
     if is_public_customer(request.method, path):
         return await call_next(request)
 

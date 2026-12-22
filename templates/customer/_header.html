@@ -2,11 +2,11 @@
 {% from "customer/_bi.html" import bi, bi2 %}
 <header class="bg-primary text-white">
   <div class="max-w-screen-2xl mx-auto px-4 md:px-8 py-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-    <p class="font-headline font-extrabold text-lg mr-auto">{{ bi2("Vấn đề khách hàng khai báo", "Customer-reported issues") }}</p>
+    <p class="font-headline font-extrabold text-lg mr-auto">{{ bi2("Vấn đề khách hàng phản hồi", "Customer-reported issues") }}</p>
     <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm font-medium">
       <a href="/customer/theo-doi" class="hover:underline underline-offset-4 {% if trang == 'theo_doi' %}underline{% endif %}">{{ bi("Theo dõi", "Dashboard") }}</a>
       {% if is_admin %}<a href="/customer/cai-dat" class="hover:underline underline-offset-4 {% if trang == 'cai_dat' %}underline{% endif %}">Cài đặt</a>{% endif %}
-      <a href="/customer" target="_blank" class="hover:underline underline-offset-4">{{ bi("Khai báo vấn đề", "Report an issue") }}</a>
+      <a href="/customer" target="_blank" class="hover:underline underline-offset-4">{{ bi("Phản hồi vấn đề", "Report an issue") }}</a>
       {% if user %}<span class="text-white/70">{{ user.ho_ten }}</span>
       {% else %}<a href="/login?next=/customer/theo-doi" class="inline-flex items-center gap-1 bg-white text-primary font-semibold rounded-lg px-3 py-1.5 hover:bg-surface-high"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">login</span>{{ bi("Đăng nhập", "Staff login") }}</a>{% endif %}
     </nav>

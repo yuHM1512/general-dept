@@ -273,7 +273,7 @@ def build_email(phieu: CustomerPhieu, recipients: list[str]) -> EmailMessage:
         ("Mã phiếu", phieu.ma_phieu),
         ("Ngày", f"{phieu.ngay:%d/%m/%Y}"),
         ("Khách hàng", phieu.khach_hang),
-        ("Người khai báo", phieu.ho_ten),
+        ("Người phản hồi", phieu.ho_ten),
         ("Khu vực", f"{don_vi} - {phieu.khu_vuc}"),
         ("Chủ đề", phieu.chu_de),
         ("Mô tả vấn đề", phieu.mo_ta or "(không có)"),
@@ -286,11 +286,11 @@ def build_email(phieu: CustomerPhieu, recipients: list[str]) -> EmailMessage:
     )
     message = EmailMessage()
     sender = settings.smtp_from_email.strip() or settings.smtp_username.strip()
-    message["Subject"] = f"[{phieu.ma_phieu}] Khách hàng {phieu.khach_hang} khai báo vấn đề"
+    message["Subject"] = f"[{phieu.ma_phieu}] Khách hàng {phieu.khach_hang} phản hồi vấn đề"
     message["From"] = formataddr((settings.smtp_from_name, sender))
     message["To"] = ", ".join(recipients)
     message.set_content(
-        "Khách hàng vừa khai báo một vấn đề tại hiện trường:\n\n"
+        "Khách hàng vừa phản hồi một vấn đề tại hiện trường:\n\n"
         + "\n".join(f"{label}: {value}" for label, value in rows)
         + f"\n\nXem và cập nhật hành động khắc phục: {url}\n\nĐây là email tự động, vui lòng không phản hồi."
     )
@@ -298,7 +298,7 @@ def build_email(phieu: CustomerPhieu, recipients: list[str]) -> EmailMessage:
         '<html lang="vi"><body style="margin:0;background:#f5f7fa;font-family:Arial,sans-serif;color:#1f2937">'
         '<div style="max-width:680px;margin:0 auto;padding:24px">'
         '<div style="background:#fff;border-radius:10px;padding:28px">'
-        "<p>Khách hàng vừa khai báo một vấn đề tại hiện trường:</p>"
+        "<p>Khách hàng vừa phản hồi một vấn đề tại hiện trường:</p>"
         f'<table style="border-collapse:collapse">{table}</table>'
         f'<p><a href="{html.escape(url)}" style="color:#005a9c;font-weight:700">'
         "Xem phiếu và cập nhật hành động khắc phục</a></p>"
