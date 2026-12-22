@@ -49,7 +49,7 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
 def is_public(method: str, path: str) -> bool:
-    """Khai báo và xem tổng hợp không cần đăng nhập; mọi thao tác sửa đều phải đăng nhập (xem main.py)."""
+    """Phản hồi và xem tổng hợp không cần đăng nhập; mọi thao tác sửa đều phải đăng nhập (xem main.py)."""
     return path in _PUBLIC_PAGES or (method == "GET" and _PUBLIC_READ.fullmatch(path) is not None)
 
 

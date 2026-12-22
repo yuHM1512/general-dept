@@ -1,5 +1,5 @@
 {% extends "customer/_layout.html" %}
-{% block title %}Phiếu khai báo vấn đề / Issue report{% endblock %}
+{% block title %}Phiếu phản hồi vấn đề / Issue report{% endblock %}
 {% block head %}
 <style>
   html { scroll-padding-bottom: 8rem; }
@@ -28,7 +28,7 @@
 
 <main class="max-w-2xl mx-auto px-4 pt-5 sm:pb-16">
   <form id="phieu" novalidate>
-    <h1 class="font-headline font-extrabold text-primary text-2xl sm:text-3xl">{{ bi2("Phiếu khai báo vấn đề", "Issue report form") }}</h1>
+    <h1 class="font-headline font-extrabold text-primary text-2xl sm:text-3xl">{{ bi2("Phiếu phản hồi vấn đề", "Issue report form") }}</h1>
     <p class="text-muted mt-2">Các mục có dấu <span class="text-error">*</span> là bắt buộc. <span lang="en" class="en">/ Fields marked * are required.</span></p>
 
     {% macro so(n, muc) %}<span class="so" data-so="{{ muc }}" aria-hidden="true">{{ n }}</span>{% endmacro %}
@@ -105,7 +105,7 @@
     <span class="material-symbols-outlined text-secondary text-[56px]" aria-hidden="true">check_circle</span>
     <h1 class="font-headline font-extrabold text-primary text-2xl mt-3">{{ bi2("Đã gửi phiếu thành công", "Report submitted") }}</h1>
     <p class="mt-3">{{ bi("Mã phiếu của bạn", "Your report no.") }}: <strong id="ma-phieu"></strong></p>
-    <p class="text-muted mt-1">Cảm ơn bạn đã khai báo. Nhà máy đã ghi nhận vấn đề.<span lang="en" class="en-line">Thank you. The factory has received your report.</span></p>
+    <p class="text-muted mt-1">Cảm ơn bạn đã phản hồi. Nhà máy đã ghi nhận vấn đề.<span lang="en" class="en-line">Thank you. The factory has received your report.</span></p>
     <a href="/customer" class="inline-block mt-6 bg-primary hover:bg-primary-container text-white font-headline font-bold rounded-xl px-6 py-3 transition-colors">{{ bi("Nhập phiếu mới", "New report") }}</a>
     <a href="/customer/theo-doi" class="block mt-4 font-medium text-primary-container hover:underline underline-offset-4">{{ bi("Theo dõi phiếu", "Track reports") }}</a>
   </section>
