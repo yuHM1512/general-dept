@@ -44,7 +44,7 @@ from app.pccc.routes import router as pccc_router
 from app.ldnt.routes import router as ldnt_router
 from app.check_cong.routes import router as check_cong_router
 from app.hdkp.routes import router as hdkp_router
-from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
+from app.output_compare.routes import CM_PATH as OUTPUT_CM_PATH, PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
 from app.rcp_export.routes import router as rcp_export_router
 from app.customer.routes import is_public as is_public_customer, router as customer_router
 from app.schemas import (
@@ -182,6 +182,8 @@ async def _require_login(request: Request, call_next):
         return await call_next(request)
     # App chuyền treo các XN đẩy sản lượng — xác thực bằng X-API-Key trong route
     if path == OUTPUT_PUSH_PATH and request.method == "POST":
+        return await call_next(request)
+    if path == OUTPUT_CM_PATH and request.method == "GET":   # TV tổng đọc doanh thu CM, cùng key
         return await call_next(request)
 
     # Khách hàng không có mã NV: phản hồi và xem tổng hợp không cần đăng nhập

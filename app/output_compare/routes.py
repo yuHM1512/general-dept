@@ -13,12 +13,13 @@ from app.output_compare.export import build_export_workbook
 from app.output_compare.models import HangingOutputDaily
 from app.output_compare.plans import build_plan_cumulative
 from app.output_compare.schemas import ExportRequest
-from app.output_compare.service import build_compare, parse_unit_map, visible_units
+from app.output_compare.service import build_compare, parse_to_tokens, parse_unit_map, visible_units
 from app.settings import settings
 
 router = APIRouter(tags=["Output compare"])
 
 PUSH_PATH = "/api/hanging-output/push"
+CM_PATH = "/api/hanging-output/cm-daily"   # app chuyền treo đọc doanh thu CM (TV tổng)
 MAX_PUSH_DAYS = 62
 MAX_VIEW_DAYS = 92
 TEAM_HINT_DAYS = 60  # tổ có dữ liệu chuyền treo trong N ngày trước -> vẫn được đối chiếu
@@ -99,6 +100,69 @@ def push_hanging_output(request: Request, payload: dict, session: Session = Depe
     session.commit()
     return {"status": "ok", "don_vi": don_vi, "date_from": d_from.isoformat(),
             "date_to": d_to.isoformat(), "rows": len(items)}
+
+
+def fetch_cm_daily(xn: str, day: date | None) -> tuple[list[dict], date | None, date | None]:
+    """Doanh thu CM (USD) Bravo8 của 1 XN trong 1 ngày, gộp theo tổ/cụm + mã hàng.
+
+    `day=None` → ngày mới nhất có số của XN. Trả (rows, ngày thực lấy, ngày mới nhất có số).
+    """
+    with avg_salary_engine.connect() as conn:
+        latest = conn.execute(
+            text("SELECT MAX(ngay_chung_tu)::date FROM cm_daily WHERE xn_quydoi = :xn"), {"xn": xn}
+        ).scalar()
+        day = day or latest
+        if day is None:
+            return [], None, None
+        rows = conn.execute(
+            text(
+                'SELECT "to", to_quy_doi, ma_hang, ma_hang_rut_gon, '
+                "       SUM(doanh_thu_cm) AS cm_usd, SUM(san_luong) AS san_luong "
+                "FROM cm_daily "
+                "WHERE xn_quydoi = :xn AND ngay_chung_tu >= :d AND ngay_chung_tu < :d_next "
+                'GROUP BY "to", to_quy_doi, ma_hang, ma_hang_rut_gon'
+            ),
+            {"xn": xn, "d": day, "d_next": day + timedelta(days=1)},
+        ).mappings().all()
+    return [dict(r) for r in rows], day, latest
+
+
+@router.get(CM_PATH)
+def hanging_cm_daily(
+    request: Request,
+    don_vi: str = Query(..., min_length=1, max_length=20),
+    day: date | None = Query(None, alias="date"),
+) -> dict:
+    """Doanh thu CM ngày theo tổ/cụm cho app chuyền treo (TV tổng). Xác thực X-API-Key như push.
+
+    `doanh_thu_cm` là USD. 1 cụm tổ có thể chạy 2 mã hàng → nhiều dòng; `tokens` = số tổ trong cụm
+    ("2/2,8/2" → ["2", "8"]) để bên chuyền treo ghép vào từng tổ. Không truyền `date` → ngày mới nhất
+    Bravo đã có số (app chuyền treo lấy lúc 9h sáng).
+    """
+    _require_push_key(request)
+    unit_map = parse_unit_map(settings.hanging_unit_map)
+    xn = unit_map.get(don_vi.strip().upper())
+    if not xn:
+        raise HTTPException(status_code=422, detail=f"Đơn vị {don_vi} chưa có trong HANGING_UNIT_MAP")
+    rows, day, latest = fetch_cm_daily(xn, day)
+    out = []
+    for r in rows:
+        cm = r.get("cm_usd")
+        out.append({
+            "to": r.get("to"), "to_quy_doi": r.get("to_quy_doi"),
+            "tokens": sorted(parse_to_tokens(r.get("to")), key=lambda t: (len(t), t)),
+            "ma_hang": r.get("ma_hang"), "ma_hang_rut_gon": r.get("ma_hang_rut_gon"),
+            "cm_usd": float(cm) if cm is not None else None,
+            "san_luong": float(r["san_luong"]) if r.get("san_luong") is not None else None,
+        })
+    first = lambda r: int(r["tokens"][0]) if r["tokens"] and r["tokens"][0].isdigit() else 999  # noqa: E731
+    out.sort(key=lambda r: (first(r), r["tokens"], r["ma_hang"] or ""))
+    return {
+        "don_vi": don_vi.strip().upper(), "xi_nghiep": xn, "date": day.isoformat() if day else None,
+        "latest_date": latest.isoformat() if latest else None,
+        "total_cm_usd": sum(r["cm_usd"] or 0 for r in out) if out else None,
+        "rows": out,
+    }
 
 
 def _latest_b8_date() -> date | None:
