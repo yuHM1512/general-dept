@@ -241,3 +241,61 @@ class OutputComparePlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CmDailyApiTests(unittest.TestCase):
+    """GET /api/hanging-output/cm-daily — TV tổng app chuyền treo đọc doanh thu CM (USD)."""
+
+    def setUp(self):
+        from unittest.mock import patch
+
+        from app.output_compare import routes
+
+        self.routes = routes
+        self.patch = patch
+        for p in (patch.object(routes.settings, "hanging_output_api_key", "k"),
+                  patch.object(routes.settings, "hanging_unit_map", "XN2:U2,XN3:U3")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def get(self, key="k", don_vi="XN2", day=date(2026, 12, 21)):  # noqa: B008
+        from types import SimpleNamespace
+        return self.routes.hanging_cm_daily(SimpleNamespace(headers={"X-API-Key": key}), don_vi=don_vi, day=day)
+
+    def test_rows_tokens_and_total(self):
+        rows = [
+            {"to": "6/2", "to_quy_doi": "U2 - L6", "ma_hang": "TMBDES-339716", "ma_hang_rut_gon": "339716",
+             "cm_usd": 1442, "san_luong": 300},
+            {"to": "2/2,8/2", "to_quy_doi": "U2 - L2", "ma_hang": "TMBDES-353081", "ma_hang_rut_gon": "353081",
+             "cm_usd": 1223, "san_luong": 400},
+        ]
+        with self.patch.object(self.routes, "fetch_cm_daily",
+                               return_value=(rows, date(2026, 12, 21), D2)) as f:
+            body = self.get()
+        f.assert_called_once_with("U2", date(2026, 12, 21))
+        self.assertEqual(body["xi_nghiep"], "U2")
+        self.assertEqual(body["total_cm_usd"], 2665)
+        self.assertEqual(body["latest_date"], "2026-08-11")
+        self.assertEqual([r["tokens"] for r in body["rows"]], [["2", "8"], ["6"]])
+
+    def test_empty_day_has_no_total(self):
+        with self.patch.object(self.routes, "fetch_cm_daily", return_value=([], date(2026, 12, 21), D1)):
+            body = self.get()
+        self.assertIsNone(body["total_cm_usd"])
+        self.assertEqual(body["rows"], [])
+
+    def test_no_date_returns_latest_day(self):
+        with self.patch.object(self.routes, "fetch_cm_daily", return_value=([], D2, D2)) as f:
+            body = self.get(day=None)
+        f.assert_called_once_with("U2", None)
+        self.assertEqual((body["date"], body["latest_date"]), ("2026-08-11", "2026-08-11"))
+
+    def test_requires_key_and_known_unit(self):
+        from fastapi import HTTPException
+        with self.patch.object(self.routes, "fetch_cm_daily", side_effect=AssertionError("no query")):
+            with self.assertRaises(HTTPException) as e:
+                self.get(key="sai")
+            self.assertEqual(e.exception.status_code, 403)
+            with self.assertRaises(HTTPException) as e:
+                self.get(don_vi="XN9")
+            self.assertEqual(e.exception.status_code, 422)
