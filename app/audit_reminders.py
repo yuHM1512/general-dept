@@ -113,6 +113,12 @@ def _split_emails(value: str) -> list[str]:
     return result
 
 
+def _build_cc(recipients: list[str], extra: str = "") -> list[str]:
+    """CC chung (AUDIT_REMINDER_CC) + CC riêng của từng email, bỏ trùng với người nhận."""
+    to = {e.lower() for e in recipients}
+    return [e for e in _split_emails(f"{settings.audit_reminder_cc},{extra}") if e.lower() not in to]
+
+
 def _recipient_map(session: Session) -> dict[str, list[str]]:
     recipients: dict[str, list[str]] = defaultdict(list)
     seen: dict[str, set[str]] = defaultdict(set)
@@ -403,7 +409,6 @@ def run_audit_reminders(*, dry_run: bool = False, today: date | None = None) -> 
                 collect_due_ia_reminders(session, reminder_date),
             )
             recipient_map = _recipient_map(session)
-            cc = _split_emails(settings.audit_reminder_cc)
 
             for don_vi_id, bucket in sorted(grouped.items(), key=lambda kv: kv[1]["unit"]["don_vi_ma"]):
                 unit = bucket["unit"]
@@ -435,6 +440,8 @@ def run_audit_reminders(*, dry_run: bool = False, today: date | None = None) -> 
                         summary["skipped"] += 1
                         continue
 
+                cc = _build_cc(recipients)
+                unit_summary["cc"] = cc
                 message = _build_message(unit, items, recipients, cc, reminder_date, ia_items)
                 unit_summary["subject"] = str(message["Subject"])
                 if dry_run:
@@ -543,16 +550,7 @@ def build_ia_phieu_notification(session: Session, phieu_id: int) -> tuple[EmailM
     auditor_code = (head["nguoi_kiem_tra"] or "").strip()
     auditor = session.get(GeneralEmployee, auditor_code) if auditor_code else None
     auditor_label = f"{auditor.ho_ten} ({auditor_code})" if auditor and auditor.ho_ten else (auditor_code or "—")
-    # CC người kiểm tra + danh sách CC chung, bỏ trùng với người nhận
-    cc_candidates = _split_emails(settings.audit_reminder_cc)
-    if auditor and (auditor.email or "").strip():
-        cc_candidates.append(auditor.email.strip())
-    seen = {e.lower() for e in recipients}
-    cc: list[str] = []
-    for e in cc_candidates:
-        if e.lower() not in seen:
-            seen.add(e.lower())
-            cc.append(e)
+    cc = _build_cc(recipients, extra=(auditor.email or "") if auditor else "")
 
     ngay_vn = head["ngay"].replace(tzinfo=timezone.utc).astimezone(_timezone()) if head["ngay"] else None
     ngay_txt = ngay_vn.strftime("%d/%m/%Y %H:%M") if ngay_vn else "—"
