@@ -1,0 +1,563 @@
+{% extends "customer/_layout.html" %}
+{% block title %}Tổng hợp HĐKP / Corrective actions{% endblock %}
+{% block head %}
+<style>
+  /* Ba màu trạng thái dùng chung với các dashboard HĐKP khác: đỏ / cam / xanh. Không dùng cho việc khác. */
+  .st-CHUA_THUC_HIEN { --st: #CE2525; --st-ink: #fff; --st-text: #B01C1C; --st-tint: #FDE9E9; }
+  .st-DANG_THUC_HIEN { --st: #FF8C00; --st-ink: #2B1800; --st-text: #A35200; --st-tint: #FFF0DB; }
+  .st-HOAN_THANH { --st: #00AA55; --st-ink: #00230F; --st-text: #00733A; --st-tint: #DFF6EA; }
+  .st-TAT_CA { --st: #005A9C; --st-ink: #fff; --st-text: #005A9C; --st-tint: #E2EFFA; }
+
+  .kpi { text-align: left; background: #fff; border-radius: .75rem; padding: 1.125rem 1.25rem; box-shadow: 0 1px 3px rgb(0 44 80 / .1); transition: box-shadow .15s, background-color .15s; }
+  .kpi:hover { box-shadow: 0 4px 14px rgb(0 44 80 / .14); }
+  .kpi[aria-pressed="true"] { background: var(--st-tint); box-shadow: inset 0 0 0 2px var(--st); }
+
+  .pill { display: inline-flex; align-items: center; gap: .25rem; border-radius: .5rem; background: var(--st); color: var(--st-ink); font-weight: 600; font-size: .8125rem; line-height: 1.25rem; padding: .375rem .625rem; white-space: nowrap; }
+  .pill .en-line, .grid-table th .en-line { font-size: .75rem; line-height: 1rem; opacity: 1; }
+  select.pill { border: 0; cursor: pointer; padding-right: 1.5rem; -webkit-appearance: none; appearance: none;
+    background: var(--st) linear-gradient(45deg, transparent 50%, currentColor 50%) right .8rem center / 5px 5px no-repeat;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right .8rem center, right .5rem center; }
+  select.pill option { background: #fff; color: #1A1C1D; }
+
+  .bar { display: flex; gap: 2px; height: 1.375rem; min-width: 0; }
+  .bar > span { background: var(--st); color: var(--st-ink); font-size: .75rem; font-weight: 600; line-height: 1.375rem; text-align: center; min-width: 1.375rem; border-radius: 4px; }
+  .bar-row { display: grid; grid-template-columns: 7.5rem 1fr 2rem; line-height: 1.25rem; align-items: center; gap: .75rem; width: 100%; padding: .3125rem .5rem; border-radius: .5rem; text-align: left; }
+  .bar-row:hover { background: #F0F1F3; }
+  .bar-row[aria-pressed="true"] { background: #E2EFFA; font-weight: 600; }
+
+  .tag { display: inline-block; border-radius: .375rem; padding: .0625rem .4375rem; font-size: .75rem; line-height: 1.25rem; font-weight: 600; white-space: nowrap; }
+  .tag-chu-de { background: #002c50; color: #fff; }
+  .tag-tuc-thoi { background: #E2EFFA; color: #00497F; }
+  .tag-phong-ngua { background: #D9F1EC; color: #00493E; }
+
+  .grid-table { width: 100%; min-width: 1376px; table-layout: fixed; font-size: .875rem; line-height: 1.375rem; }
+  .grid-table th { position: sticky; top: 0; z-index: 10; background: #002c50; color: #fff; text-align: left; font-weight: 600; font-size: .8125rem; line-height: 1.125rem; padding: .75rem .625rem; vertical-align: middle; }
+  .grid-table td { padding: .875rem .625rem; vertical-align: top; overflow-wrap: break-word; }
+  .grid-table tbody tr:nth-child(even) { background: #F5F7FA; }
+  .grid-table tbody tr.editable { cursor: pointer; }
+  .grid-table tbody tr:hover { background: #E9F2FA; }
+</style>
+{% endblock %}
+{% block body %}
+{% from "customer/_bi.html" import bi, bi2 %}
+{% set trang = "theo_doi" %}
+{% include "customer/_header.html" %}
+
+<main class="max-w-screen-2xl mx-auto px-4 md:px-8 py-6 pb-16">
+  <h1 class="font-headline font-extrabold text-primary text-2xl md:text-3xl">{{ bi2("Tổng hợp hành động khắc phục", "Corrective action summary") }}</h1>
+  {% if not user %}<p class="text-muted mt-1">Bạn đang ở chế độ xem. Đăng nhập để cập nhật hành động khắc phục.<span lang="en" class="en-line">View only. Factory staff can log in to update corrective actions.</span></p>{% endif %}
+
+  <div id="kpi" class="grid grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4 mt-5" role="group" aria-label="Lọc theo trạng thái"></div>
+
+  <button type="button" id="nut-bieu-do" class="lg:hidden w-full mt-3 bg-white rounded-xl shadow-sm px-4 py-3 flex items-center justify-between font-medium text-primary" aria-expanded="false" aria-controls="bieu-do">
+    <span>{{ bi("Biểu đồ", "Charts") }}</span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+  </button>
+  <div id="bieu-do" class="hidden lg:grid lg:grid-cols-2 gap-3 md:gap-4 mt-3 md:mt-4">
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-3"><h2 class="font-headline font-bold">{{ bi("Theo đơn vị", "By factory") }}</h2><div data-legend class="flex flex-wrap gap-x-3 text-xs text-muted"></div></div>
+      <div id="bieu-do-don-vi"></div>
+    </section>
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-3"><h2 class="font-headline font-bold">{{ bi("Theo chủ đề", "By topic") }}</h2><div data-legend class="flex flex-wrap gap-x-3 text-xs text-muted"></div></div>
+      <div id="bieu-do-chu-de"></div>
+    </section>
+  </div>
+
+  <section class="bg-white rounded-xl shadow-sm p-4 md:p-5 mt-3 md:mt-4 grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-x-3 sm:gap-x-4 gap-y-3" aria-label="Bộ lọc nhanh">
+    <div class="col-span-2 sm:w-auto"><p class="text-sm text-muted mb-1">{{ bi("Ngày nộp phiếu", "Submitted on") }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="chip" data-ngay="">{{ bi("Tất cả", "All") }}</button>
+        <button type="button" class="chip" data-ngay="{{ today }}">{{ bi("Hôm nay", "Today") }}</button>
+        <input id="ngay" type="date" class="field !w-auto !py-2" max="{{ today }}" aria-label="Chọn ngày nộp phiếu / Pick a submission date" />
+      </div></div>
+    <div class="sm:w-48"><p id="lb-don-vi" class="text-sm text-muted mb-1">{{ bi("Đơn vị", "Factory") }}</p><div id="loc-don-vi" aria-labelledby="lb-don-vi"></div></div>
+    <div class="col-span-2 order-1 sm:order-none sm:w-64"><p id="lb-khu-vuc" class="text-sm text-muted mb-1">{{ bi("Khu vực", "Area") }}</p><div id="loc-khu-vuc" aria-labelledby="lb-khu-vuc"></div></div>
+    <div class="sm:w-44"><p id="lb-chu-de" class="text-sm text-muted mb-1">{{ bi("Chủ đề", "Topic") }}</p><div id="loc-chu-de" aria-labelledby="lb-chu-de"></div></div>
+    <button type="button" id="xoa-loc" class="order-2 sm:order-none hidden text-left font-medium text-primary-container px-2 py-3 hover:underline underline-offset-4">{{ bi("Xoá lọc", "Clear filters") }}</button>
+    <p id="tong" class="order-2 sm:order-none col-start-2 text-right ml-auto py-3 font-semibold" aria-live="polite"></p>
+  </section>
+
+  <p id="loi" role="alert" class="text-error font-medium mt-4 empty:hidden"></p>
+  <p id="thong-bao" role="status" class="bg-white rounded-xl shadow-sm p-10 mt-4 text-center text-muted empty:hidden">Đang tải... / Loading...</p>
+  <div id="danh-sach" class="mt-3 md:mt-4 hidden"></div>
+</main>
+
+<div id="tooltip" class="hidden fixed z-50 pointer-events-none bg-primary text-white text-sm rounded-lg px-3 py-2 shadow-lg" role="tooltip"></div>
+
+{% if user %}
+<dialog id="chi-tiet" class="w-full max-w-2xl max-h-[92vh] rounded-xl p-0 bg-white text-on-surface shadow-xl backdrop:bg-primary/50" aria-labelledby="ct-ma">
+  <form id="xu-ly" novalidate>
+    <div class="bg-primary text-white px-5 md:px-7 py-4 flex items-start justify-between gap-4">
+      <div><h2 id="ct-ma" class="font-headline font-extrabold text-lg"></h2><p id="ct-nguoi" class="text-sm text-white/80 mt-0.5"></p></div>
+      <button type="button" data-dong class="material-symbols-outlined p-2 -mr-2 rounded-full hover:bg-white/10" aria-label="Đóng / Close">close</button>
+    </div>
+    <div class="p-5 md:p-7">
+      <div class="bg-surface-low rounded-xl p-4">
+        <h3 class="text-sm font-medium text-muted">{{ bi("Mô tả vấn đề", "Issue description") }}</h3>
+        <p id="ct-mo-ta" class="mt-1 whitespace-pre-line break-words"></p>
+        <div id="ct-anh" class="flex flex-wrap gap-2 mt-3 empty:hidden"></div>
+        <p id="ct-email" class="text-sm text-warn mt-3 empty:hidden"></p>
+      </div>
+
+      <div class="mt-5">
+        <h3 class="text-sm font-medium mb-2">{{ bi("Hành động khắc phục", "Corrective action") }}</h3>
+        <div class="flex gap-2">
+          <button type="button" class="chip" data-tab="hanh_dong_tuc_thoi"></button>
+          <button type="button" class="chip" data-tab="hanh_dong_phong_ngua"></button>
+        </div>
+        <textarea name="hanh_dong_tuc_thoi" rows="3" maxlength="4000" class="field mt-2" aria-label="Hành động tức thời" placeholder="Việc làm ngay để xử lý vấn đề"></textarea>
+        <textarea name="hanh_dong_phong_ngua" rows="3" maxlength="4000" class="field mt-2" aria-label="Hành động phòng ngừa" placeholder="Việc làm để vấn đề không lặp lại"></textarea>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-4 mt-4">
+        <div><p id="lb-dv-th" class="text-sm font-medium mb-1">{{ bi("Đơn vị thực hiện", "Responsible unit") }}</p><div id="dv-th" aria-labelledby="lb-dv-th"></div></div>
+        <label><span class="block text-sm font-medium mb-1">{{ bi("Người thực hiện", "Person in charge") }}</span><input name="nguoi_thuc_hien" maxlength="120" class="field" /></label>
+        <label><span class="block text-sm font-medium mb-1">{{ bi("Thời hạn hoàn tất", "Due date") }}</span><input name="thoi_han" type="date" class="field" /></label>
+      </div>
+
+      <div id="anh-kp" class="mt-4">
+        <p class="text-sm font-medium mb-2">{{ bi("Hình ảnh khắc phục (nếu có)", "After photos (optional)") }}</p>
+        <div data-grid class="hidden grid grid-cols-4 gap-2 mb-2"></div>
+        <label data-add class="chip inline-flex items-center gap-2 text-primary"><span class="material-symbols-outlined" aria-hidden="true">add_a_photo</span>{{ bi("Thêm ảnh", "Add photos") }}
+          <input type="file" accept="image/*" multiple class="sr-only" /></label>
+        <p data-error role="alert" class="text-error text-sm mt-2 empty:hidden"></p>
+      </div>
+
+      <fieldset id="ct-trang-thai" class="mt-5"><legend class="text-sm font-medium mb-2">{{ bi("Tình trạng vấn đề", "Status") }}</legend>
+        <div class="flex flex-wrap gap-2">{% for ma, ten in trang_thai.items() %}
+          <label class="chip st-{{ ma }} has-[:checked]:!bg-[var(--st)] has-[:checked]:!text-[var(--st-ink)]"><input class="sr-only" type="radio" name="trang_thai" value="{{ ma }}" />{{ bi(ten, tieng_anh[ten]) }}</label>{% endfor %}</div>
+        <p id="ct-khoa" class="text-sm text-muted mt-2"></p>
+      </fieldset>
+
+      <p id="ct-loi" role="alert" class="text-error font-medium mt-4 empty:hidden"></p>
+      <div class="flex flex-wrap items-center gap-3 mt-6">
+        {% if is_admin %}<button type="button" id="xoa" class="text-error font-medium px-3 py-3 rounded-xl hover:bg-surface-low">Xoá phiếu</button>{% endif %}
+        <button type="button" data-dong class="ml-auto font-medium px-4 py-3 rounded-xl hover:bg-surface-low">{{ bi("Đóng", "Close") }}</button>
+        <button id="luu" class="bg-primary hover:bg-primary-container disabled:opacity-60 text-white font-headline font-bold rounded-xl px-6 py-3 transition-colors">{{ bi("Lưu", "Save") }}</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<dialog id="xem-anh" class="w-full max-w-3xl max-h-[92vh] rounded-xl p-0 bg-white shadow-xl backdrop:bg-primary/60" aria-labelledby="xa-tieu-de">
+  <div class="sticky top-0 bg-white flex items-center justify-between gap-4 px-5 py-3">
+    <h2 id="xa-tieu-de" class="font-headline font-bold text-primary"></h2>
+    <button type="button" data-dong class="material-symbols-outlined p-2 rounded-full hover:bg-surface-low" aria-label="Đóng / Close">close</button>
+  </div>
+  <div id="xa-anh" class="px-5 pb-5 space-y-3"></div>
+</dialog>
+
+<script src="/static/customer.js"></script>
+<script>
+const TODAY = {{ today|tojson }};
+const CAN_EDIT = {{ (user is not none)|tojson }};
+const IS_ADMIN = {{ is_admin|tojson }};
+const TRANG_THAI = {{ trang_thai|tojson }};
+const STATUSES = {{ trang_thai.keys()|list|tojson }};
+const CHU_DE = {{ chu_de|tojson }};
+const DON_VI = {{ don_vi|tojson }};
+const TIENG_ANH = {{ tieng_anh|tojson }};
+const HANH_DONG = [['hanh_dong_tuc_thoi', 'Tức thời / Immediate', 'tag-tuc-thoi'], ['hanh_dong_phong_ngua', 'Phòng ngừa / Preventive', 'tag-phong-ngua']];
+const $ = id => document.getElementById(id);
+
+let phieus = [];
+const loc = { ngay: '', trangThai: '', chuDe: '' };     // đơn vị và khu vực nằm trong combobox
+let openPhieu = () => {};
+
+const fmtDate = iso => iso ? iso.split('-').reverse().join('/') : '';
+const isOverdue = p => p.thoi_han && p.trang_thai !== 'HOAN_THANH' && p.thoi_han < TODAY;
+const isLocked = p => p.trang_thai === 'HOAN_THANH' && !IS_ADMIN;
+
+// Dữ liệu khách nhập chỉ đưa vào DOM bằng textContent.
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...children.filter(c => c !== null && c !== ''));
+  return node;
+}
+function button(className, onClick, ...children) {
+  const node = el('button', className, ...children);
+  node.type = 'button';
+  node.addEventListener('click', event => { event.stopPropagation(); onClick(); });
+  return node;
+}
+function icon(name, className = '') {
+  const node = el('span', `material-symbols-outlined ${className}`, name);
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+// Nhãn tiếng Việt kèm dòng tiếng Anh nhỏ bên dưới.
+function bi(vi, en = TIENG_ANH[vi], className = '') {
+  const node = el('span', className, vi);
+  if (en) {
+    const line = el('span', 'en-line', en);
+    line.lang = 'en';
+    node.append(line);
+  }
+  return node;
+}
+
+// ── Thẻ số liệu ──────────────────────────────────────────────────────────────
+const KPI = [
+  ['TAT_CA', 'Tổng vấn đề', 'folder_open', 'Total issues'],
+  ['CHUA_THUC_HIEN', TRANG_THAI.CHUA_THUC_HIEN, 'warning'],
+  ['DANG_THUC_HIEN', TRANG_THAI.DANG_THUC_HIEN, 'construction'],
+  ['HOAN_THANH', TRANG_THAI.HOAN_THANH, 'check_circle'],
+];
+function renderKpi(rows) {
+  const count = ma => rows.filter(p => p.trang_thai === ma).length;
+  const late = rows.filter(isOverdue).length;
+  const today = rows.filter(p => p.ngay === TODAY).length;
+  const percent = rows.length ? Math.round(count('HOAN_THANH') / rows.length * 100) : 0;
+  const notes = {
+    TAT_CA: [`${today} phiếu nộp hôm nay`, `${today} submitted today`],
+    CHUA_THUC_HIEN: ['Cần phân công ngay', 'Needs assignment'],
+    DANG_THUC_HIEN: late ? [`${late} phiếu quá hạn`, `${late} overdue`] : ['Không có phiếu quá hạn', 'None overdue'],
+    HOAN_THANH: [`${percent}% tổng số phiếu`, `${percent}% of all reports`],
+  };
+  $('kpi').replaceChildren(...KPI.map(([ma, ten, symbol, en]) => {
+    const key = ma === 'TAT_CA' ? '' : ma;
+    const value = el('span', 'block font-headline font-extrabold text-3xl md:text-4xl mt-1', String(key ? count(ma) : rows.length));
+    value.style.color = 'var(--st-text)';
+    const tile = el('span', 'hidden sm:grid place-items-center w-11 h-11 rounded-xl shrink-0', icon(symbol, 'text-[26px]'));
+    tile.style.cssText = 'background: var(--st); color: var(--st-ink)';
+    const card = button(`kpi st-${ma}`, () => { loc.trangThai = loc.trangThai === key ? '' : key; render(); },
+      el('span', 'flex items-start justify-between gap-3',
+        el('span', 'min-w-0', bi(ten, en, 'block font-semibold text-sm'), value, bi(...notes[ma], 'block text-sm text-muted mt-1')), tile));
+    card.setAttribute('aria-pressed', loc.trangThai === key);
+    return card;
+  }));
+}
+
+// ── Biểu đồ thanh chồng theo trạng thái ──────────────────────────────────────
+document.querySelectorAll('[data-legend]').forEach(root => root.append(...STATUSES.map(ma => {
+  const dot = el('span', `st-${ma} inline-block w-2.5 h-2.5 rounded-[3px]`);
+  dot.style.background = 'var(--st)';
+  return el('span', 'inline-flex items-center gap-1.5', dot, `${TRANG_THAI[ma]} / ${TIENG_ANH[TRANG_THAI[ma]]}`);
+})));
+const statusText = ma => `${TRANG_THAI[ma]} / ${TIENG_ANH[TRANG_THAI[ma]]}`;
+const tooltip = $('tooltip');
+function renderBars(root, groups, selected, pick) {
+  const max = Math.max(1, ...groups.map(g => g.rows.length));
+  tooltip.classList.add('hidden');
+  root.replaceChildren(...groups.map(({ key, ten, rows }) => {
+    const parts = STATUSES.map(ma => [ma, rows.filter(p => p.trang_thai === ma).length]).filter(([, n]) => n);
+    const bar = el('span', 'bar', ...parts.map(([ma, n]) => {
+      const segment = el('span', `st-${ma}`, String(n));
+      segment.style.flex = `${n} 1 0`;
+      return segment;
+    }));
+    bar.style.width = `${rows.length / max * 100}%`;
+    const row = button('bar-row', () => { pick(selected === key ? '' : key); render(); },
+      bi(ten, undefined, 'text-sm'), bar, el('span', 'text-sm font-semibold text-right', String(rows.length)));
+    const summary = parts.map(([ma, n]) => `${statusText(ma)}: ${n}`).join(', ') || 'Không có phiếu / No reports';
+    row.setAttribute('aria-pressed', selected === key);
+    row.setAttribute('aria-label', `${ten}, ${rows.length} phiếu / reports. ${summary}`);
+    row.addEventListener('pointermove', event => {
+      if (event.pointerType === 'touch') return;
+      tooltip.replaceChildren(el('p', 'font-semibold', ten), ...(parts.length ? parts.map(([ma, n]) => el('p', '', `${statusText(ma)}: ${n}`)) : [el('p', '', summary)]));
+      tooltip.classList.remove('hidden');
+      tooltip.style.left = `${Math.min(event.clientX + 14, innerWidth - tooltip.offsetWidth - 8)}px`;
+      tooltip.style.top = `${Math.min(event.clientY + 14, innerHeight - tooltip.offsetHeight - 8)}px`;
+    });
+    row.addEventListener('pointerleave', () => tooltip.classList.add('hidden'));
+    return row;
+  }));
+}
+
+// ── Ô trong bảng ─────────────────────────────────────────────────────────────
+// Chủ đề tách thành nhãn, phần còn lại của mã nằm dưới.
+const codeCell = p => el('div', '', el('span', 'tag tag-chu-de', [p.chu_de, TIENG_ANH[p.chu_de]].filter(Boolean).join(' / ')),
+  bi(p.ma_phieu.slice(p.chu_de.length + 3), TIENG_ANH[p.khu_vuc], 'block font-semibold text-primary-container mt-1.5'));
+function imageLink(p, urls, title) {
+  if (!urls.length) return '';
+  return button('text-left font-semibold text-primary-container underline underline-offset-4 decoration-2 hover:text-primary',
+    () => showImages(`${title}: ${p.ma_phieu}`, urls), bi(`Hình ảnh${urls.length > 1 ? ` (${urls.length})` : ''}`, 'Photos'));
+}
+function actionCell(p) {
+  const items = HANH_DONG.filter(([key]) => p[key]).map(([key, ten, tag]) =>
+    el('p', 'whitespace-pre-line', el('span', `tag ${tag} mr-1.5`, ten), p[key]));
+  if (items.length) return el('div', 'space-y-2', ...items);
+  return CAN_EDIT
+    ? button('inline-flex items-center gap-1 font-medium text-primary-container hover:underline underline-offset-4', () => openPhieu(p), icon('add_circle', 'text-[18px]'), 'Nhập hành động')
+    : bi('Chưa có', 'None yet', 'text-muted');
+}
+const assigneeCell = p => p.don_vi_thuc_hien || p.nguoi_thuc_hien
+  ? bi([p.don_vi_thuc_hien, p.nguoi_thuc_hien].filter(Boolean).join(' - '), TIENG_ANH[p.don_vi_thuc_hien])
+  : bi('Chưa phân công', 'Not assigned', 'text-muted');
+function deadlineCell(p) {
+  if (!isOverdue(p)) return fmtDate(p.thoi_han);
+  return el('span', 'font-semibold text-error', fmtDate(p.thoi_han), el('span', 'flex items-center gap-1 text-[.8125rem]', icon('schedule', 'text-[16px]'), 'Quá hạn / Overdue'));
+}
+function statusCell(p) {
+  if (!CAN_EDIT || isLocked(p)) {
+    return el('span', `pill st-${p.trang_thai}`, p.trang_thai === 'HOAN_THANH' ? icon('lock', 'text-[16px]') : null, bi(TRANG_THAI[p.trang_thai]));
+  }
+  const select = el('select', `pill st-${p.trang_thai}`, ...STATUSES.map(ma => new Option(TRANG_THAI[ma], ma)));
+  select.value = p.trang_thai;
+  select.setAttribute('aria-label', `Tình trạng phiếu ${p.ma_phieu}`);
+  select.addEventListener('click', event => event.stopPropagation());
+  select.addEventListener('change', () => changeStatus(p, select));
+  return select;
+}
+
+const COLUMNS = [
+  ['Mã phiếu', '14%', codeCell, 'Report no.'],
+  ['Khách hàng', '8.6%', p => el('span', 'font-semibold', p.khach_hang), 'Customer'],
+  ['Họ và tên', '6.8%', p => p.ho_ten, 'Full name'],
+  ['Mô tả vấn đề', '12.6%', p => el('p', 'whitespace-pre-line', p.mo_ta), 'Issue description'],
+  ['Hình ảnh', '8%', p => imageLink(p, p.hinh_anh, 'Hiện trường / Site'), 'Photos'],
+  ['Hành động khắc phục', '14.4%', actionCell, 'Corrective action'],
+  ['Đơn vị và người thực hiện', '9%', assigneeCell, 'Responsible unit & person'],
+  ['Thời hạn hoàn tất', '7.5%', deadlineCell, 'Due date'],
+  ['Hình ảnh khắc phục', '8%', p => imageLink(p, p.hinh_anh_khac_phuc, 'Sau khắc phục / After'), 'After photos'],
+  ['Tình trạng vấn đề', '11.1%', statusCell, 'Status'],
+];
+function table(rows) {
+  const head = el('tr', '', ...COLUMNS.map(([ten, width, , en]) => {
+    const th = el('th', '', bi(ten, en));
+    th.scope = 'col';
+    th.style.width = width;
+    return th;
+  }));
+  const body = rows.map(p => {
+    const tr = el('tr', CAN_EDIT ? 'editable' : '', ...COLUMNS.map(([, , cell]) => el('td', '', cell(p))));
+    if (CAN_EDIT) tr.addEventListener('click', () => openPhieu(p));
+    return tr;
+  });
+  return el('div', 'hidden lg:block bg-white rounded-xl shadow-sm overflow-auto max-h-[80vh]',
+    el('table', 'grid-table', el('thead', '', head), el('tbody', '', ...body)));
+}
+function cards(rows) {
+  const line = (label, en, value) => value
+    ? el('div', 'flex gap-3 text-sm', bi(label, en, 'text-muted w-24 shrink-0'), el('div', 'min-w-0 break-words', value)) : null;
+  return el('div', 'lg:hidden space-y-3', ...rows.map(p => {
+    const card = el('article', `bg-white rounded-xl shadow-sm p-4 space-y-2.5${CAN_EDIT ? ' cursor-pointer' : ''}`,
+      el('div', 'flex items-start justify-between gap-3', codeCell(p), statusCell(p)),
+      p.mo_ta ? el('p', 'whitespace-pre-line break-words', p.mo_ta) : null,
+      line('Khách hàng', 'Customer', `${p.khach_hang} - ${p.ho_ten}`), line('Hiện trường', 'Site', imageLink(p, p.hinh_anh, 'Hiện trường / Site')),
+      line('Khắc phục', 'Action', actionCell(p)), line('Thực hiện', 'Responsible', assigneeCell(p)), line('Thời hạn', 'Due date', p.thoi_han && deadlineCell(p)),
+      line('Ảnh sau', 'After', imageLink(p, p.hinh_anh_khac_phuc, 'Sau khắc phục / After')));
+    if (CAN_EDIT) card.addEventListener('click', () => openPhieu(p));
+    return card;
+  }));
+}
+
+// ── Lọc + vẽ lại ─────────────────────────────────────────────────────────────
+const ALL = { value: '', label: 'Tất cả', en: 'All' };
+const locKhuVuc = Customer.combobox($('loc-khu-vuc'), { onChange: () => render() });
+const locDonVi = Customer.combobox($('loc-don-vi'), { onChange: () => { locKhuVuc.setValue(''); render(); } });
+const locChuDe = Customer.combobox($('loc-chu-de'), { onChange: value => { loc.chuDe = value; render(); } });
+locDonVi.setOptions([ALL, ...DON_VI]);
+locChuDe.setOptions([ALL, ...CHU_DE.map(ten => ({ value: ten, label: ten, en: TIENG_ANH[ten] }))]);
+const areaKey = p => `${p.don_vi}|${p.khu_vuc}`;          // tên tổ trùng giữa các xí nghiệp
+
+function render() {
+  const donVi = locDonVi.value;
+  const areas = new Map(phieus.filter(p => !donVi || p.don_vi === donVi)
+    .map(p => [areaKey(p), donVi ? p.khu_vuc : `${p.don_vi_ten} - ${p.khu_vuc}`]));
+  locKhuVuc.setOptions([ALL, ...[...areas].map(([value, label]) => ({ value, label, en: TIENG_ANH[value.split('|')[1]] }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'vi', { numeric: true }))]);
+
+  const tests = {
+    ngay: p => !loc.ngay || p.ngay === loc.ngay,
+    donVi: p => !donVi || p.don_vi === donVi,
+    khuVuc: p => !locKhuVuc.value || areaKey(p) === locKhuVuc.value,
+    chuDe: p => !loc.chuDe || p.chu_de === loc.chuDe,
+    trangThai: p => !loc.trangThai || p.trang_thai === loc.trangThai,
+  };
+  // Mỗi khối số liệu bỏ qua chính bộ lọc của nó để còn so sánh được các nhóm.
+  const filtered = (...skip) => phieus.filter(p => Object.entries(tests).every(([key, test]) => skip.includes(key) || test(p)));
+
+  renderKpi(filtered('trangThai'));
+  const byUnit = filtered('donVi', 'khuVuc');
+  renderBars($('bieu-do-don-vi'), DON_VI.map(dv => ({ key: dv.value, ten: dv.label, rows: byUnit.filter(p => p.don_vi === dv.value) })), donVi,
+    key => { locDonVi.setValue(key); locKhuVuc.setValue(''); });
+  const byTopic = filtered('chuDe');
+  renderBars($('bieu-do-chu-de'), CHU_DE.map(ten => ({ key: ten, ten, rows: byTopic.filter(p => p.chu_de === ten) })), loc.chuDe,
+    key => { loc.chuDe = key; locChuDe.setValue(key); });
+
+  $('ngay').value = loc.ngay;
+  document.querySelectorAll('[data-ngay]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ngay === loc.ngay));
+  $('xoa-loc').classList.toggle('hidden', !(loc.ngay || donVi || locKhuVuc.value || loc.chuDe || loc.trangThai));
+
+  const rows = filtered();
+  $('tong').textContent = `${rows.length} phiếu / reports`;
+  $('thong-bao').textContent = rows.length ? '' : phieus.length ? 'Không có phiếu nào khớp bộ lọc. / No reports match the filters.' : 'Chưa có phiếu nào. / No reports yet.';
+  $('danh-sach').classList.toggle('hidden', !rows.length);
+  $('danh-sach').replaceChildren(table(rows), cards(rows));
+}
+document.querySelectorAll('[data-ngay]').forEach(b => b.addEventListener('click', () => { loc.ngay = b.dataset.ngay; render(); }));
+$('nut-bieu-do').addEventListener('click', event => {
+  const hidden = $('bieu-do').classList.toggle('hidden');
+  event.currentTarget.setAttribute('aria-expanded', !hidden);
+});
+$('ngay').addEventListener('change', () => { loc.ngay = $('ngay').value; render(); });
+$('xoa-loc').addEventListener('click', () => {
+  loc.ngay = loc.trangThai = loc.chuDe = '';
+  [locDonVi, locKhuVuc, locChuDe].forEach(combo => combo.setValue(''));
+  render();
+});
+
+// ── Xem ảnh ──────────────────────────────────────────────────────────────────
+function showImages(title, urls) {
+  $('xa-tieu-de').textContent = title;
+  $('xa-anh').replaceChildren(...urls.map((url, i) => {
+    const img = el('img', 'w-full rounded-lg bg-surface-high');
+    Object.assign(img, { src: url, alt: `Ảnh ${i + 1} / Photo ${i + 1}` });
+    return img;
+  }));
+  $('xem-anh').showModal();
+  $('xem-anh').scrollTop = 0;
+}
+document.querySelectorAll('dialog').forEach(dialog => {
+  dialog.querySelectorAll('[data-dong]').forEach(b => b.addEventListener('click', () => dialog.close()));
+});
+
+function replacePhieu(saved) {
+  phieus = phieus.map(p => p.id === saved.id ? saved : p);
+  render();
+}
+// Hoàn thành sẽ khoá trạng thái, còn thiếu người thực hiện thì phải nhập thêm -> mở form thay vì đổi ngay.
+async function changeStatus(p, select) {
+  const next = select.value;
+  const missing = next !== 'CHUA_THUC_HIEN' && !(p.don_vi_thuc_hien && p.nguoi_thuc_hien);
+  if (next === 'HOAN_THANH' || missing) {
+    select.value = p.trang_thai;
+    openPhieu(p, next);
+    return;
+  }
+  $('loi').textContent = '';
+  select.disabled = true;
+  try {
+    replacePhieu(await Customer.request(`/api/customer/phieu/${p.id}/trang-thai`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trang_thai: next }),
+    }));
+  } catch (error) {
+    $('loi').textContent = error.message;
+    select.value = p.trang_thai;
+    select.disabled = false;
+  }
+}
+
+if (CAN_EDIT) {
+  const EMAIL = {
+    TAT: 'Chưa gửi email: đang tắt trong Cài đặt.',
+    LOI: 'Email thông báo gửi không thành công.',
+    CHUA_CAU_HINH: 'Chưa gửi email: máy chủ chưa cấu hình SMTP.',
+    KHONG_CO_NGUOI_NHAN: 'Chưa gửi email: chưa có người nhận cho đơn vị này.',
+  };
+  const dialog = $('chi-tiet');
+  const form = $('xu-ly');
+  const picker = Customer.imagePicker($('anh-kp'), {{ max_images }});
+  const donViThucHien = Customer.combobox($('dv-th'), { placeholder: 'Chọn đơn vị / Select unit' });
+  donViThucHien.setOptions({{ don_vi_thuc_hien|tojson }}.map(ten => ({ value: ten, label: ten, en: TIENG_ANH[ten] })));
+  let current = null;
+
+  const tabOf = name => dialog.querySelector(`[data-tab="${name}"]`);
+  function showTab(key) {
+    HANH_DONG.forEach(([name]) => {
+      tabOf(name).setAttribute('aria-pressed', name === key);
+      form.elements[name].classList.toggle('hidden', name !== key);
+    });
+  }
+  // Dấu tích cho biết tab đang ẩn đã có nội dung.
+  function markTabs() {
+    HANH_DONG.forEach(([name, ten]) => { tabOf(name).textContent = ten + (form.elements[name].value.trim() ? ' ✓' : ''); });
+  }
+  HANH_DONG.forEach(([name]) => {
+    tabOf(name).addEventListener('click', () => { showTab(name); form.elements[name].focus(); });
+    form.elements[name].addEventListener('input', markTabs);
+  });
+
+  openPhieu = (p, trangThai = p.trang_thai) => {
+    current = p;
+    $('ct-ma').textContent = p.ma_phieu;
+    $('ct-nguoi').textContent = `${p.khach_hang} - ${p.ho_ten}, ${fmtDate(p.ngay)}`;
+    $('ct-mo-ta').textContent = p.mo_ta || 'Khách không nhập mô tả.';
+    $('ct-anh').replaceChildren(...p.hinh_anh.map((url, i) => {
+      const img = el('img', 'w-24 h-24 object-cover rounded-lg bg-surface-high');
+      Object.assign(img, { src: url, alt: `Ảnh hiện trường ${i + 1}` });
+      return button('hover:opacity-80', () => showImages(`Hiện trường: ${p.ma_phieu}`, p.hinh_anh), img);
+    }));
+    $('ct-email').textContent = EMAIL[p.email_trang_thai] || '';
+    $('ct-loi').textContent = '';
+    ['hanh_dong_tuc_thoi', 'hanh_dong_phong_ngua', 'nguoi_thuc_hien'].forEach(key => { form.elements[key].value = p[key]; });
+    form.elements.thoi_han.value = p.thoi_han || '';
+    form.elements.trang_thai.value = trangThai;
+    donViThucHien.setValue(p.don_vi_thuc_hien);
+    $('ct-trang-thai').disabled = isLocked(p);
+    $('ct-khoa').textContent = isLocked(p) ? 'Phiếu đã hoàn thành nên trạng thái đã khoá.' : 'Khi lưu Hoàn thành, trạng thái sẽ khoá lại, chỉ admin mở được.';
+    picker.reset(p.hinh_anh_khac_phuc);
+    markTabs();
+    showTab(!p.hanh_dong_tuc_thoi && p.hanh_dong_phong_ngua ? 'hanh_dong_phong_ngua' : 'hanh_dong_tuc_thoi');
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  };
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    $('ct-loi').textContent = '';
+    $('luu').disabled = true;
+    try {
+      const data = new FormData();
+      ['hanh_dong_tuc_thoi', 'hanh_dong_phong_ngua', 'nguoi_thuc_hien', 'thoi_han', 'trang_thai'].forEach(key => data.append(key, form.elements[key].value));
+      data.append('don_vi_thuc_hien', donViThucHien.value);
+      data.append('keep_images', JSON.stringify(picker.kept()));
+      await picker.appendTo(data);
+      const saved = await Customer.request(`/api/customer/phieu/${current.id}/xu-ly`, { method: 'POST', body: data });
+      dialog.close();
+      replacePhieu(saved);
+    } catch (error) {
+      $('ct-loi').textContent = error.message;
+    } finally {
+      $('luu').disabled = false;
+    }
+  });
+
+  // Bấm lần hai mới xoá, không dùng hộp thoại của trình duyệt.
+  const xoa = $('xoa');
+  if (xoa) {
+    const reset = () => { xoa.dataset.armed = ''; xoa.textContent = 'Xoá phiếu'; };
+    dialog.addEventListener('close', reset);
+    xoa.addEventListener('click', async () => {
+      if (!xoa.dataset.armed) {
+        xoa.dataset.armed = '1';
+        xoa.textContent = 'Bấm lần nữa để xoá hẳn';
+        return;
+      }
+      try {
+        await Customer.request(`/api/customer/phieu/${current.id}`, { method: 'DELETE' });
+        phieus = phieus.filter(p => p.id !== current.id);
+        dialog.close();
+        render();
+      } catch (error) {
+        $('ct-loi').textContent = error.message;
+        reset();
+      }
+    });
+  }
+}
+
+(async () => {
+  const id = Number(new URLSearchParams(location.search).get('phieu'));   // link từ email
+  if (id && !CAN_EDIT) {
+    location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+    return;
+  }
+  try {
+    phieus = await Customer.request('/api/customer/phieu');
+  } catch (error) {
+    $('thong-bao').textContent = error.message;
+    return;
+  }
+  render();
+  const target = phieus.find(p => p.id === id);
+  if (target) openPhieu(target);
+  else if (id) $('loi').textContent = 'Phiếu trong liên kết không còn tồn tại.';
+})();
+</script>
+{% endblock %}

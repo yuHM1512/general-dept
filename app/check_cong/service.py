@@ -1265,6 +1265,44 @@ def _plain_number(value: object) -> float | None:
     return None
 
 
+def _month_text(value: object) -> str:
+    return "" if value is None else str(value).replace(" ", " ").strip()
+
+
+def _month_text_issue(month_value: object, detail_total: float) -> str | None:
+    """Cảnh báo ô công tháng không ghi giờ.
+
+    - "trong": ô công tháng để trống — luôn cảnh báo.
+    - "chu": ô công tháng chỉ ghi ký hiệu chữ (F, RO, H...) trong khi công chi tiết có giờ.
+    Ô có số kèm chữ như "4,5/F" không tính ở đây.
+    """
+    if _plain_number(month_value) is not None:
+        return None
+    text = _month_text(month_value)
+    if not text:
+        return "trong"
+    if detail_total >= 0.02 and not re.search(r"\d", text):
+        return "chu"
+    return None
+
+
+def _min_day_hours(period: tuple[int, int] | None, day: int) -> float:
+    """Giờ công tháng tối thiểu: ngày thường 8 giờ, thứ 7 làm 4 giờ."""
+    if period and _is_saturday(period[1], period[0], day):
+        return _FOUR_HOURS
+    return 8.0
+
+
+def _day_in_month(period: tuple[int, int] | None, day: int) -> bool:
+    if not period:
+        return True
+    try:
+        date(period[1], period[0], day)
+    except ValueError:
+        return False
+    return True
+
+
 def _fmt_hours(value: float) -> str:
     text = f"{value:.2f}".rstrip("0").rstrip(".")
     return text or "0"
@@ -2779,24 +2817,50 @@ def compare_cong(
                             f"{day:02d}/{month_no:02d}/{year_no:04d}",
                         )
                 person = detail.get(code)
-                if not person:
-                    continue
-                per_day = person["days"]
+                per_day = person["days"] if person else {}
+                # Ngày khám thai / công 7 giờ (mang thai, nuôi con nhỏ) có quy tắc riêng: bỏ qua mức tối thiểu.
+                exempt_days = (kham.get(code) or set()) | (seven.get(code) or set()) | (child.get(code) or set())
                 for day, cols in spans.items():
-                    if day not in per_day:
+                    if not _day_in_month(period, day):  # vd ngày 31 của tháng 30 ngày
                         continue
-                    total, _detail_sheet, detail_cells = per_day[day]
+                    has_detail = day in per_day
+                    if has_detail:
+                        total, _detail_sheet, detail_cells = per_day[day]
+                    else:
+                        total, detail_cells = 0.0, []
                     month_value = ws.cell(value_row, cols[0]).value
-                    month_is_number = _plain_number(month_value) is not None
-                    month_hours = round(float(month_value), 2) if month_is_number else 0.0
+                    month_number = _plain_number(month_value)
+                    month_is_number = month_number is not None
+                    month_hours = round(month_number, 2) if month_number is not None else 0.0
+                    month_issue = _month_text_issue(month_value, total)
+                    min_hours = None if day in exempt_days else _min_day_hours(period, day)
+                    if (
+                        month_issue is None
+                        and min_hours is not None
+                        and month_is_number
+                        and month_hours < min_hours - 0.02
+                    ):
+                        month_issue = "duoi_muc"
+                    if not has_detail and month_issue is None and min_hours is None:
+                        continue
                     mismatches.append(
                         {
                             "ma_nv": code,
                             "ngay": day,
-                            "gio_thang": _fmt_hours(month_hours),
-                            "tong_chi_tiet": _fmt_hours(total),
+                            "gio_thang": (
+                                _month_text(month_value)
+                                if month_issue in ("trong", "chu")
+                                else _fmt_hours(month_hours)
+                            ),
+                            "tong_chi_tiet": _fmt_hours(total) if has_detail else "",
                             "loai": "ngay",
-                            "dang_lech": month_is_number and abs(month_hours - total) >= 0.02,
+                            "canh_bao_thang": month_issue,
+                            "gio_toi_thieu": min_hours,
+                            "khong_chi_tiet": not has_detail,
+                            "dang_lech": (
+                                (has_detail and month_is_number and abs(month_hours - total) >= 0.02)
+                                or month_issue is not None
+                            ),
                             "thang": [
                                 {"sheet": ws.title, "r": value_row - 1, "c": col - 1, "tinh": True}
                                 for col in cols
@@ -2804,7 +2868,11 @@ def compare_cong(
                             "chi_tiet": detail_cells,
                         }
                     )
+                    if not has_detail:
+                        continue
                     _append_blank_cells(mismatches, code, day, person)
+                if not person:
+                    continue
                 if period:
                     month_no, year_no = period
                     _append_saturday_late(

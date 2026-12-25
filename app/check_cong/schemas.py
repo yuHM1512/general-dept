@@ -31,6 +31,12 @@ class CheckCongLech(BaseModel):
     tong_chi_tiet: str
     loai: str = "ngay"
     dang_lech: bool = True
+    # "trong" / "chu": công tháng trống hoặc ghi chữ trong khi công chi tiết có giờ
+    canh_bao_thang: str | None = None
+    # Giờ công tháng tối thiểu của ngày (8, thứ 7 là 4); None = mang thai / nuôi con nhỏ, bỏ qua
+    gio_toi_thieu: float | None = None
+    # Ngày không có công chi tiết: chỉ kiểm tra công tháng, không so 2 file
+    khong_chi_tiet: bool = False
     ngay_thieu: list[int] = Field(default_factory=list)
     ky_hieu: list[str] = Field(default_factory=list)
     cot_ngay: list[int] | None = None

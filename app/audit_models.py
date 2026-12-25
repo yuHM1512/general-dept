@@ -48,6 +48,7 @@ class AuditTieuChi(SQLModel, table=True):
     bien_id: Optional[int] = Field(default=None, foreign_key="audit_5s_bien.id")
     so_thu_tu: int
     noi_dung: str
+    huong_dan: Optional[str] = None   # Yêu cầu chi tiết: mỗi dòng một ý (không chấm điểm riêng)
     active: bool = Field(default=True)
 
 
@@ -103,6 +104,7 @@ class AuditHdkp(SQLModel, table=True):
     nguoi_thuc_hien: str = Field(default="")
     thoi_han: Optional[date] = None
     tinh_trang: str = Field(default="Chưa tiếp nhận", max_length=20)
+    hinh_anh_minh_chung: Optional[str] = None   # JSON list URL ảnh minh chứng khắc phục
     created_by: str = Field(default="", max_length=16)
     updated_by: str = Field(default="", max_length=16)
     created_at: datetime = Field(default_factory=datetime.utcnow)

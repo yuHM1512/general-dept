@@ -95,6 +95,8 @@ Helpers: `_current_user(request)`, `_is_admin(request)`.
 | `/` | Portal homepage | `homepage.html` |
 | `/rcp/*` | Audit lương RCP: upload Excel, xem dashboard, tìm nhân viên dưới mức lương tối thiểu, cấu hình hanging line theo đơn vị | `home_rcp.html`, `dashboard_rcp.html`, `data_rcp.html`, `preview_below_target.html` |
 | `/internal-audit/*` | Audit 5S nội bộ: chọn đơn vị/bộ phận → chấm điểm checklist → xem kết quả → quản lý hành động khắc phục (HDKP) | `home_internal.html`, `5s_*.html`, `ewb_guide.html` |
+| `/hdkp/*` | HĐKP đánh giá: hub → `3D Model` → V1 (3D tương tác + video MP4) và V2 (sa bàn + mô phỏng dòng chảy) theo xí nghiệp (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`) | `hdkp_home.html`, `hdkp_3d_models.html`, `hdkp_3d_viewer.html`, `hdkp_3d_viewer_v2.html` |
+| `/customer` | Phiếu phản hồi vấn đề (5S, Kỹ thuật, Chất lượng, Chuyền treo) cho **khách hàng**, không có trên menu. `/customer/theo-doi`: dashboard HĐKP, ai cũng xem được, sửa phải đăng nhập. `/customer/cai-dat`: admin | `customer/*.html` |
 | `/api/*` | JSON API (stats, filters, ingest jobs, hanging-lines, export xlsx, CRUD audit) | — |
 
 ### RCP (audit lương tối thiểu vùng)
@@ -111,6 +113,30 @@ Tiêu chí gom theo `AuditLinhVuc` (loại `5S` hoặc `TRUC_QUAN`), có thể g
 
 Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi startup, chỉ seed khi bảng rỗng.
 
+### Khách hàng phản hồi (`app/customer/`)
+
+- Đường dẫn mở (phản hồi + xem): `is_public()` trong `routes.py`; mọi thao tác sửa qua middleware đăng nhập.
+- Đơn vị / đơn vị thực hiện: hằng số trong `catalog.py`. Khách hàng (`customer_khach_hang`), chủ đề (`customer_chu_de`), khu vực theo đơn vị (`customer_khu_vuc`): khởi tạo từ `*_MAC_DINH`, sau đó admin quản lý ở `/customer/cai-dat`.
+- Chủ đề, khu vực: ẩn thì khách không chọn được, dashboard vẫn hiện nếu còn phiếu; đã có phiếu thì không xoá được; không đổi tên tiếng Việt vì nằm trong mã phiếu.
+- Phiếu phản hồi và dashboard hiển thị song ngữ Việt / Anh. Tên tiếng Anh của danh mục cố định ở `catalog.TIENG_ANH`, của chủ đề và khu vực ở cột `ten_en` (khu vực cùng tên dùng chung bản dịch); nhãn giao diện qua `templates/customer/_bi.html` và hàm `bi()` trong `theo_doi.html`. DB, mã phiếu luôn lưu tiếng Việt.
+- Phiếu phản hồi chủ yếu dùng trên điện thoại: kiểm tra ở khổ 390px trước. Dưới 640px, `Customer.combobox` mở thành bảng toàn màn hình (`.combo-panel` trong `_layout.html`).
+- Cập nhật phiếu: mọi tài khoản đã đăng nhập. Hoàn thành thì khoá trạng thái, chỉ admin mở lại hoặc xoá phiếu (`service.set_trang_thai`).
+- Email mặc định **tắt**, admin bật ở `/customer/cai-dat` (`customer_cai_dat.gui_email`). Khi bật: gửi nền sau khi lưu phiếu, dùng chung SMTP với `audit_reminders.py`; người nhận mặc định trong `service._default_recipient`, email ngoài danh sách nhân sự ở `customer_email_khac` (tick theo chủ đề + đơn vị, chung bảng `customer_nguoi_nhan`).
+- Ảnh lưu ở `data/uploads/customer/<id phiếu>/` (không nằm trong `/static`), xem qua API.
+- Test: đặt `TEST_DATABASE_URL` (DB Postgres trống riêng cho test), cần `httpx`, chạy `python -m unittest tests.test_customer`.
+
+### 3D Model nhà xưởng (`factory-3d/`)
+
+Project Node **riêng** (Remotion + three.js/React Three Fiber) — runtime FastAPI không cần Node.
+Có **2 phiên bản** trên app (registry `FACTORY_MODELS` trong `app/hdkp/routes.py`):
+- **V1** `/hdkp/3d-model/xn2` (`hdkp_3d_viewer.html`): 3D tương tác + video + mặt bằng 2D. File đóng băng trong `static/3d/`
+  (`xn2-viewer.js`, `xn2-flythrough.mp4`, `xn2-poster.jpg`, `xn2-plan.svg`) — build từ commit `72468ce`, không build đè.
+- **V2** `/hdkp/3d-model/xn2/v2` (`hdkp_3d_viewer_v2.html`): sa bàn chi tiết — XN2 là tầng 2 toà 3 tầng (`kit/tower.ts`),
+  mô phỏng dòng chảy đẩy tay (`src/scene/sim.ts`, `kit/site.ts`, camera `SHOTS` trong `web/viewer.tsx`).
+  Mã nguồn hiện tại là V2: `npm run build:web` → `static/3d/v2/xn2-viewer.js`, `npm run build:plan` → `static/3d/v2/xn2-plan.svg`.
+Máy may dựng bằng Sculta lúc build (`npm run build:assets`); người MakeHuman sinh bằng Blender (`npm run build:people`).
+Chi tiết: `factory-3d/README.md`.
+
 ## Database
 
 ### Naming convention bảng
@@ -118,6 +144,7 @@ Seed data cứng ở `audit_seed.py` — chạy `seed_if_empty(engine)` mỗi st
 - `rcp_*` — module RCP
 - `audit_5s_*` — module audit 5S
 - `general_*` — dùng chung (auth)
+- `customer_*` — phiếu khách hàng phản hồi
 
 ### Naming convention cột
 

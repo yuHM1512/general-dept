@@ -14,6 +14,7 @@ import app.pccc.models as _pccc_models  # noqa: F401 – registers PCCC tables i
 import app.ia_models as _ia_models  # noqa: F401 – registers IA tables in SQLModel.metadata
 import app.check_cong.models as _check_cong_models  # noqa: F401 – registers check_cong tables
 import app.output_compare.models as _output_compare_models  # noqa: F401 – registers rcp_hanging_output
+import app.customer.models as _customer_models  # noqa: F401 – registers customer tables
 
 engine = create_engine(
     settings.database_url,
@@ -51,11 +52,14 @@ def _create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
     _apply_light_migrations()
     _migrate_to_bien()
-    from app.audit_seed import seed_if_empty, sync_org_units
+    from app.audit_seed import seed_if_empty, sync_org_units, sync_tieu_chi_guidance
     seed_if_empty(engine)
     sync_org_units(engine)
+    sync_tieu_chi_guidance(engine)
     from app.pccc.seed import sync_master_data as sync_pccc_master_data
     sync_pccc_master_data(engine)
+    from app.customer.service import seed_danh_muc
+    seed_danh_muc(engine)
 
 
 def _apply_rename_migrations() -> None:
@@ -99,6 +103,8 @@ def _apply_light_migrations() -> None:
     with engine.begin() as conn:
         # Inspect on the migration connection so DDL locks cannot block us.
         insp = inspect(conn)
+        if "customer_email_khac" in insp.get_table_names():
+            conn.execute(text("ALTER TABLE customer_email_khac ADD COLUMN IF NOT EXISTS chuc_vu VARCHAR(120) NOT NULL DEFAULT ''"))
         if "rcp_ingestjob" in insp.get_table_names():
             cols = {c["name"] for c in insp.get_columns("rcp_ingestjob")}
             if "processed_rows" not in cols:
@@ -271,6 +277,8 @@ def _apply_light_migrations() -> None:
                 conn.execute(
                     text("ALTER TABLE audit_5s_tieu_chi ADD COLUMN bien_id INTEGER REFERENCES audit_5s_bien(id)")
                 )
+            if "huong_dan" not in cols:
+                conn.execute(text("ALTER TABLE audit_5s_tieu_chi ADD COLUMN IF NOT EXISTS huong_dan TEXT"))
 
         if "audit_5s_chi_tiet_diem" in insp.get_table_names():
             cols_info = {c["name"]: c for c in insp.get_columns("audit_5s_chi_tiet_diem")}
@@ -285,6 +293,13 @@ def _apply_light_migrations() -> None:
                 conn.execute(text("ALTER TABLE audit_5s_hdkp ADD COLUMN created_by VARCHAR(16) NOT NULL DEFAULT ''"))
             if "updated_by" not in cols:
                 conn.execute(text("ALTER TABLE audit_5s_hdkp ADD COLUMN updated_by VARCHAR(16) NOT NULL DEFAULT ''"))
+
+        # Ảnh minh chứng khắc phục cho HĐKP (5S + IA)
+        for table in ("audit_5s_hdkp", "ia_cap"):
+            if table in insp.get_table_names():
+                cols = {c["name"] for c in insp.get_columns(table)}
+                if "hinh_anh_minh_chung" not in cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS hinh_anh_minh_chung TEXT"))
 
         # Add employee settings columns if missing
         if "general_employees" in insp.get_table_names():

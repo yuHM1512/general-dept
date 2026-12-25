@@ -1,0 +1,236 @@
+{% extends "customer/_layout.html" %}
+{% block title %}Phiếu phản hồi vấn đề / Issue report{% endblock %}
+{% block head %}
+<style>
+  html { scroll-padding-bottom: 8rem; }
+  .muc { background: #fff; border-radius: .75rem; padding: 1.125rem 1rem 1.25rem; box-shadow: 0 1px 3px rgb(0 44 80 / .12); }
+  @media (min-width: 640px) { .muc { padding: 1.25rem; } }
+  .muc-ten { display: flex; align-items: center; gap: .625rem; margin-bottom: .75rem; font-family: Manrope, sans-serif; font-weight: 700; font-size: 1.0625rem; line-height: 1.5rem; color: #002c50; }
+  .so { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: #E2EFFA; color: #00497F; font-size: .9375rem; transition: background-color .15s; }
+  .so.xong { background: #1b6d24; color: #fff; }
+  .muc:has([data-err]:not(:empty)) { box-shadow: inset 4px 0 0 #ba1a1a, 0 1px 3px rgb(0 44 80 / .12); }
+  .muc:has([data-err]:not(:empty)) :is(.field, .combo-button, .lua-chon) { border-color: #ba1a1a; }
+  .lua-chon { position: relative; display: flex; align-items: center; justify-content: center; min-height: 3.75rem; padding: .5rem; border: 1.5px solid #768492; border-radius: .5rem; background: #fff; font-weight: 600; text-align: center; cursor: pointer; }
+  .lua-chon:hover { border-color: #005A9C; }
+  .lua-chon:has(input:checked) { border-color: #002c50; background: #002c50; color: #fff; }
+  .lua-chon:has(input:focus-visible) { outline: 2px solid #005A9C; outline-offset: 2px; }
+  .them-anh { gap: .625rem; border-style: dashed; border-color: #005A9C; background: #F3F8FC; color: #00497F; text-align: left; }
+  .thanh-gui { position: sticky; bottom: 0; z-index: 20; margin: 1rem -1rem 0; padding: .625rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -4px 16px rgb(0 44 80 / .14); }
+  @media (min-width: 640px) { .thanh-gui { position: static; margin-inline: 0; padding-inline: 0; background: none; box-shadow: none; } }
+</style>
+{% endblock %}
+{% block body %}
+{% from "customer/_bi.html" import bi, bi2 %}
+<header class="max-w-2xl mx-auto px-4 pt-4 sm:pt-6 flex items-center justify-between gap-4">
+  <div class="h-11 w-[170px] overflow-hidden"><img src="/static/Marex.jpg" alt="Hachiba" class="h-full w-full object-cover" /></div>
+  <a href="/customer/theo-doi" class="font-medium text-primary-container hover:underline underline-offset-4">{{ bi2("Theo dõi phiếu", "Track reports") }}</a>
+</header>
+
+<main class="max-w-2xl mx-auto px-4 pt-5 sm:pb-16">
+  <form id="phieu" novalidate>
+    <h1 class="font-headline font-extrabold text-primary text-2xl sm:text-3xl">{{ bi2("Phiếu phản hồi vấn đề", "Issue report form") }}</h1>
+    <p class="text-muted mt-2">Các mục có dấu <span class="text-error">*</span> là bắt buộc. <span lang="en" class="en">/ Fields marked * are required.</span></p>
+
+    {% macro so(n, muc) %}<span class="so" data-so="{{ muc }}" aria-hidden="true">{{ n }}</span>{% endmacro %}
+    {% macro req() %}<span class="text-error" aria-hidden="true">*</span>{% endmacro %}
+    {% macro err(name) %}<p data-err="{{ name }}" role="alert" class="text-error text-sm mt-2 empty:hidden"></p>{% endmacro %}
+
+    <div class="mt-5 space-y-3 sm:space-y-4">
+      <div class="muc">
+        <h2 id="lb-khach-hang" class="muc-ten">{{ so(1, "khach_hang") }}<span>{{ bi("Khách hàng", "Customer") }} {{ req() }}</span></h2>
+        <div id="khach-hang" aria-labelledby="lb-khach-hang"></div>
+        <input id="kh-khac-ten" class="field mt-3 hidden" maxlength="120" placeholder="Nhập tên khách hàng / Enter customer name" aria-label="Tên khách hàng khác / Other customer name" />
+        {{ err("khach_hang") }}
+      </div>
+
+      <div class="muc">
+        <label for="ho_ten" class="muc-ten">{{ so(2, "ho_ten") }}<span>{{ bi("Họ và tên", "Full name") }} {{ req() }}</span></label>
+        <input id="ho_ten" name="ho_ten" class="field" maxlength="120" autocomplete="name" autocapitalize="words" enterkeyhint="done" placeholder="Nhập họ và tên / Enter full name" />
+        {{ err("ho_ten") }}
+      </div>
+
+      <div class="muc">
+        <h2 id="lb-don-vi" class="muc-ten">{{ so(3, "don_vi") }}<span>{{ bi("Đơn vị", "Factory") }} {{ req() }}</span></h2>
+        <div id="don-vi" aria-labelledby="lb-don-vi"></div>
+        {{ err("don_vi") }}
+      </div>
+
+      <div class="muc">
+        <h2 id="lb-khu-vuc" class="muc-ten">{{ so(4, "khu_vuc") }}<span>{{ bi("Khu vực", "Area") }} {{ req() }}</span></h2>
+        <div id="khu-vuc" aria-labelledby="lb-khu-vuc"></div>
+        {{ err("khu_vuc") }}
+      </div>
+
+      <fieldset class="muc">
+        <legend class="muc-ten float-left w-full">{{ so(5, "chu_de") }}<span>{{ bi("Chủ đề", "Topic") }} {{ req() }}</span></legend>
+        <div class="clear-both grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {% for cd in chu_de %}
+          <label class="lua-chon"><input class="sr-only" type="radio" name="chu_de" value="{{ cd }}" /><span>{% if cd in tieng_anh %}{{ bi2(cd, tieng_anh[cd]) }}{% else %}{{ cd }}{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        {{ err("chu_de") }}
+      </fieldset>
+
+      <div class="muc">
+        <label for="mo_ta" class="muc-ten">{{ so(6, "mo_ta") }}<span>{{ bi("Mô tả chi tiết vấn đề", "Issue description") }}</span></label>
+        <textarea id="mo_ta" name="mo_ta" class="field" rows="4" maxlength="4000" placeholder="Vấn đề gì, ở vị trí nào? / What is the issue, and where?"></textarea>
+      </div>
+
+      <div id="anh" class="muc">
+        <h2 class="muc-ten !mb-0">{{ so(7, "anh") }}<span>{{ bi("Hình ảnh hiện trường", "Site photos") }}</span></h2>
+        <p class="text-muted text-sm mt-2 mb-3">Tối đa {{ max_images }} ảnh. <span lang="en" class="en">/ Up to {{ max_images }} photos.</span></p>
+        <div data-grid class="hidden grid grid-cols-3 gap-2 mb-3"></div>
+        <div data-add class="grid grid-cols-2 gap-2">
+          <label class="lua-chon them-anh">
+            <span class="material-symbols-outlined" aria-hidden="true">photo_camera</span><span>{{ bi2("Chụp ảnh", "Take photo") }}</span>
+            <input type="file" accept="image/*" capture="environment" class="sr-only" />
+          </label>
+          <label class="lua-chon them-anh">
+            <span class="material-symbols-outlined" aria-hidden="true">photo_library</span><span>{{ bi2("Chọn ảnh", "Choose photos") }}</span>
+            <input type="file" accept="image/*" multiple class="sr-only" />
+          </label>
+        </div>
+        <p data-error role="alert" class="text-error text-sm mt-2 empty:hidden"></p>
+      </div>
+    </div>
+
+    <p id="loi-gui" role="alert" class="text-error mt-5 empty:hidden"></p>
+    <div class="thanh-gui">
+    <p id="con-thieu" class="text-center text-sm text-muted mb-2 empty:hidden" aria-live="polite"></p>
+    <button id="gui" class="w-full bg-primary hover:bg-primary-container disabled:opacity-60 text-white font-headline font-bold text-lg rounded-xl py-4 transition-colors">Gửi phiếu / Submit</button>
+    </div>
+  </form>
+
+  <section id="xong" class="hidden !outline-none bg-white rounded-xl p-8 shadow-sm text-center" tabindex="-1">
+    <span class="material-symbols-outlined text-secondary text-[56px]" aria-hidden="true">check_circle</span>
+    <h1 class="font-headline font-extrabold text-primary text-2xl mt-3">{{ bi2("Đã gửi phiếu thành công", "Report submitted") }}</h1>
+    <p class="mt-3">{{ bi("Mã phiếu của bạn", "Your report no.") }}: <strong id="ma-phieu"></strong></p>
+    <p class="text-muted mt-1">Cảm ơn bạn đã phản hồi. Nhà máy đã ghi nhận vấn đề.<span lang="en" class="en-line">Thank you. The factory has received your report.</span></p>
+    <a href="/customer" class="inline-block mt-6 bg-primary hover:bg-primary-container text-white font-headline font-bold rounded-xl px-6 py-3 transition-colors">{{ bi("Nhập phiếu mới", "New report") }}</a>
+    <a href="/customer/theo-doi" class="block mt-4 font-medium text-primary-container hover:underline underline-offset-4">{{ bi("Theo dõi phiếu", "Track reports") }}</a>
+  </section>
+</main>
+
+<script src="/static/customer.js"></script>
+<script>
+const KHU_VUC = {{ khu_vuc|tojson }};
+const DON_VI = {{ don_vi|tojson }};
+const TIENG_ANH = {{ tieng_anh|tojson }};
+const KHAC = '__khac__';
+const STORE = 'customer-phieu';           // nhớ mục 1-3 cho phiếu sau
+const form = document.getElementById('phieu');
+const khacTen = document.getElementById('kh-khac-ten');
+const picker = Customer.imagePicker(document.getElementById('anh'), {{ max_images }});
+const setErr = (name, text) => { form.querySelector(`[data-err="${name}"]`).textContent = text; };
+const toOptions = names => names.map(ten => ({ value: ten, label: ten, en: TIENG_ANH[ten] }));
+
+const comboKhach = Customer.combobox(document.getElementById('khach-hang'), {
+  placeholder: 'Chọn khách hàng / Select customer',
+  onChange(value) {
+    khacTen.classList.toggle('hidden', value !== KHAC);
+    if (value === KHAC) khacTen.focus();
+    setErr('khach_hang', '');
+    updateProgress();
+  },
+});
+comboKhach.setOptions([...toOptions({{ khach_hang|tojson }}), { value: KHAC, label: 'Khác (nhập tên)', en: 'Other (enter name)' }]);
+const comboKhuVuc = Customer.combobox(document.getElementById('khu-vuc'), { onChange: () => { setErr('khu_vuc', ''); updateProgress(); } });
+const comboDonVi = Customer.combobox(document.getElementById('don-vi'), {
+  placeholder: 'Chọn đơn vị / Select factory',
+  onChange() { comboKhuVuc.setValue(''); showKhuVuc(); setErr('don_vi', ''); updateProgress(); },
+});
+comboDonVi.setOptions(DON_VI);
+
+function showKhuVuc() {
+  comboKhuVuc.setOptions(toOptions(KHU_VUC[comboDonVi.value] || []), comboDonVi.value ? 'Chọn khu vực / Select area' : 'Chọn đơn vị trước / Select a factory first');
+}
+const REQUIRED = ['khach_hang', 'ho_ten', 'don_vi', 'khu_vuc', 'chu_de'];
+// Số thứ tự đổi thành dấu tích khi mục đã điền.
+function updateProgress() {
+  const done = {
+    khach_hang: khachHang(), ho_ten: form.ho_ten.value.trim(), don_vi: comboDonVi.value, khu_vuc: comboKhuVuc.value,
+    chu_de: form.querySelector('input[name="chu_de"]:checked'), mo_ta: form.mo_ta.value.trim(),
+    anh: document.querySelector('#anh [data-grid]').childElementCount,
+  };
+  form.querySelectorAll('[data-so]').forEach((node, i) => {
+    node.classList.toggle('xong', !!done[node.dataset.so]);
+    node.textContent = done[node.dataset.so] ? '✓' : i + 1;
+  });
+  const left = REQUIRED.filter(key => !done[key]).length;
+  document.getElementById('con-thieu').textContent = left ? `Còn ${left} mục bắt buộc / ${left} required left` : '';
+}
+const khachHang = () => comboKhach.value === KHAC ? khacTen.value.trim() : comboKhach.value;
+
+form.addEventListener('change', event => { if (event.target.name === 'chu_de') setErr('chu_de', ''); });
+khacTen.addEventListener('input', () => setErr('khach_hang', ''));
+form.ho_ten.addEventListener('input', () => setErr('ho_ten', ''));
+
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+  if (saved.khach_hang) {
+    comboKhach.setValue(saved.khach_hang);
+    if (!comboKhach.value) {
+      comboKhach.setValue(KHAC);
+      khacTen.value = saved.khach_hang;
+      khacTen.classList.remove('hidden');
+    }
+  }
+  form.ho_ten.value = saved.ho_ten || '';
+  comboDonVi.setValue(saved.don_vi);
+} catch { /* trình duyệt chặn localStorage: khách nhập lại từ đầu */ }
+showKhuVuc();
+updateProgress();
+form.addEventListener('input', updateProgress);
+new MutationObserver(updateProgress).observe(document.querySelector('#anh [data-grid]'), { childList: true });
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const values = {
+    khach_hang: khachHang(),
+    ho_ten: form.ho_ten.value.trim(),
+    don_vi: comboDonVi.value,
+    khu_vuc: comboKhuVuc.value,
+    chu_de: form.querySelector('input[name="chu_de"]:checked')?.value || '',
+  };
+  const messages = {
+    khach_hang: comboKhach.value === KHAC ? 'Vui lòng nhập tên khách hàng. / Please enter the customer name.' : 'Vui lòng chọn khách hàng. / Please select a customer.',
+    ho_ten: 'Vui lòng nhập họ và tên. / Please enter your full name.',
+    don_vi: 'Vui lòng chọn đơn vị. / Please select a factory.',
+    khu_vuc: 'Vui lòng chọn khu vực. / Please select an area.',
+    chu_de: 'Vui lòng chọn chủ đề. / Please select a topic.',
+  };
+  const missing = Object.keys(values).filter(key => !values[key]);
+  Object.keys(values).forEach(key => setErr(key, missing.includes(key) ? messages[key] : ''));
+  if (missing.length) {
+    form.querySelector(`[data-err="${missing[0]}"]`).parentElement.scrollIntoView({ block: 'center' });
+    return;
+  }
+
+  values.mo_ta = form.mo_ta.value;
+  const button = document.getElementById('gui');
+  const failure = document.getElementById('loi-gui');
+  failure.textContent = '';
+  button.disabled = true;
+  button.textContent = 'Đang gửi... / Submitting...';
+  try {
+    const data = new FormData();
+    Object.entries(values).forEach(([key, value]) => data.append(key, value));
+    await picker.appendTo(data);
+    const result = await Customer.request('/customer/phieu', { method: 'POST', body: data });
+    const { khach_hang, ho_ten, don_vi } = values;
+    try { localStorage.setItem(STORE, JSON.stringify({ khach_hang, ho_ten, don_vi })); } catch { /* không lưu được thì bỏ qua */ }
+    document.getElementById('ma-phieu').textContent = result.ma_phieu;
+    form.classList.add('hidden');
+    const done = document.getElementById('xong');
+    done.classList.remove('hidden');
+    window.scrollTo(0, 0);
+    done.focus({ preventScroll: true });
+  } catch (error) {
+    failure.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Gửi phiếu / Submit';
+  }
+});
+</script>
+{% endblock %}

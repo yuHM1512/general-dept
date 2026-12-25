@@ -44,8 +44,12 @@ from app.mtcl.routes import router as mtcl_router
 from app.pccc.routes import router as pccc_router
 from app.ldnt.routes import router as ldnt_router
 from app.check_cong.routes import router as check_cong_router
-from app.output_compare.routes import PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
+from app.hdkp.routes import router as hdkp_router
+from app.output_compare.routes import CM_PATH as OUTPUT_CM_PATH, PUSH_PATH as OUTPUT_PUSH_PATH, router as output_compare_router
+from app.rcp_export.routes import router as rcp_export_router
+from app.customer.routes import is_public as is_public_customer, router as customer_router
 from app.schemas import (
+    HdkpEvidenceResponse,
     IngestJobResponse,
     IngestJobStatus,
     FilterOptionsResponse,
@@ -180,6 +184,12 @@ async def _require_login(request: Request, call_next):
     # App chuyền treo các XN đẩy sản lượng — xác thực bằng X-API-Key trong route
     if path == OUTPUT_PUSH_PATH and request.method == "POST":
         return await call_next(request)
+    if path == OUTPUT_CM_PATH and request.method == "GET":   # TV tổng đọc doanh thu CM, cùng key
+        return await call_next(request)
+
+    # Khách hàng không có mã NV: phản hồi và xem tổng hợp không cần đăng nhập
+    if is_public_customer(request.method, path):
+        return await call_next(request)
 
     needs_auth = (
         path == "/"
@@ -188,6 +198,8 @@ async def _require_login(request: Request, call_next):
         or path.startswith("/survey")
         or path.startswith("/mtcl")
         or path.startswith("/check-cong")
+        or path.startswith("/hdkp")
+        or path.startswith("/customer")
         or path.startswith("/api")
     )
     if needs_auth:
@@ -221,7 +233,10 @@ app.include_router(mtcl_router)
 app.include_router(pccc_router)
 app.include_router(ldnt_router)
 app.include_router(check_cong_router)
+app.include_router(hdkp_router)
 app.include_router(output_compare_router)
+app.include_router(rcp_export_router)
+app.include_router(customer_router)
 
 
 def _ensure_no_active_ingest(session: Session) -> None:
@@ -283,6 +298,11 @@ def _startup() -> None:
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "env": settings.app_env}
+
+
+def _resolve_target(target: int | None) -> int:
+    """Per-request target override from the dashboard filter; falls back to the saved target."""
+    return target if target else settings.target_salary_vnd
 
 
 def _persist_target_salary_vnd(value: int) -> None:
@@ -594,12 +614,14 @@ def preview_below_target_page(
     exclude_don_vi: str | None = Query(None, description="CSV, exact match"),
     exclude_department: str | None = Query(None, description="CSV, exact match"),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
     """
     A print-friendly, continuous preview (PDF-like) of employees below target.
     Intended to be opened from the dashboard modal via "Xem đầy đủ".
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view in ("year_avg", "year_sum"):
         month = None
@@ -633,7 +655,7 @@ def preview_below_target_page(
         base = select(func.count()).select_from(PayrollRow).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         base = _common_filters(base)
         total = int(session.exec(base).one() or 0)
@@ -649,7 +671,7 @@ def preview_below_target_page(
             .where(
                 PayrollRow.year == year,
                 PayrollRow.month == month,
-                PayrollRow.metric_vnd < settings.target_salary_vnd,
+                PayrollRow.metric_vnd < target_vnd,
             )
         )
         q = _common_filters(q)
@@ -681,7 +703,7 @@ def preview_below_target_page(
             .where(PayrollRow.year == year)
         )
         grouped = _common_filters(grouped)
-        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < settings.target_salary_vnd)
+        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < target_vnd)
         subq = grouped.subquery()
         total = int(session.exec(select(func.count()).select_from(subq)).one() or 0)
 
@@ -714,7 +736,7 @@ def preview_below_target_page(
                 PayrollRow.month,
                 PayrollRow.metric_vnd,
             )
-            .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+            .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
         )
         q = _common_filters(q)
         total = int(session.exec(select(func.count()).select_from(q.subquery())).one() or 0)
@@ -751,8 +773,8 @@ def preview_below_target_page(
             "now_year": datetime.utcnow().year,
             "year": year,
             "month": month,
-            "target_salary_vnd": settings.target_salary_vnd,
-            "target_salary_vnd_fmt": _fmt_vnd(settings.target_salary_vnd),
+            "target_salary_vnd": target_vnd,
+            "target_salary_vnd_fmt": _fmt_vnd(target_vnd),
             "scope_hint": _scope_hint(),
             "filters": {
                 "view": view,
@@ -1037,18 +1059,88 @@ async def _save_ia_note_images(
 
 
 def _delete_audit_note_files(urls: list[str]) -> None:
-    base = (static_dir / "audit_notes").resolve()
+    bases = [(static_dir / folder).resolve() for folder in ("audit_notes", "ia_notes")]
     for url in urls:
-        if not url.startswith("/static/audit_notes/"):
+        if not url.startswith(("/static/audit_notes/", "/static/ia_notes/")):
             continue
         rel = url.removeprefix("/static/")
         path = (static_dir / rel).resolve()
-        try:
-            path.relative_to(base)
-        except ValueError:
+        if not any(path.is_relative_to(base) for base in bases):
             continue
         if path.exists() and path.is_file():
             path.unlink()
+
+
+_HDKP_EVIDENCE_MAX_FILES = 10
+_HDKP_EVIDENCE_MAX_BYTES = 8 * 1024 * 1024
+
+
+async def _update_hdkp_evidence(
+    session: Session,
+    record: AuditHdkp | IaCap,
+    folder: str,
+    keep_images: str,
+    files: list[UploadFile],
+) -> list[str]:
+    """Replace the evidence photos of one HĐKP. Rejects bad files instead of silently dropping them."""
+    current = _ia_note_image_urls(record.hinh_anh_minh_chung)
+    try:
+        requested = json.loads(keep_images or "[]")
+    except json.JSONDecodeError:
+        requested = None
+    if not isinstance(requested, list):
+        raise HTTPException(status_code=422, detail="Danh sách ảnh giữ lại không hợp lệ.")
+    kept = [url for url in current if url in requested]
+
+    if len(kept) + len(files) > _HDKP_EVIDENCE_MAX_FILES:
+        raise HTTPException(
+            status_code=422, detail=f"Chỉ lưu được tối đa {_HDKP_EVIDENCE_MAX_FILES} ảnh minh chứng."
+        )
+
+    # Validate every file before writing any of them.
+    pending: list[tuple[str, bytes]] = []
+    for file in files:
+        name = file.filename or "ảnh"
+        suffix = Path(name).suffix.lower()
+        content_type = (file.content_type or "").lower()
+        if suffix not in _AUDIT_NOTE_IMAGE_EXTS or (content_type and not content_type.startswith("image/")):
+            raise HTTPException(status_code=422, detail=f"{name}: chỉ nhận ảnh JPG, PNG, WEBP, GIF.")
+        data = await file.read()
+        if not data:
+            raise HTTPException(status_code=422, detail=f"{name}: file ảnh bị rỗng.")
+        if len(data) > _HDKP_EVIDENCE_MAX_BYTES:
+            raise HTTPException(status_code=422, detail=f"{name}: ảnh lớn hơn 8 MB.")
+        pending.append((f"cap_{record.id}_{uuid4().hex}{suffix}", data))
+
+    # Same per-phieu folder as the note photos, so deleting a phieu removes these too.
+    upload_dir = static_dir / folder / str(record.phieu_id)
+    if pending:
+        upload_dir.mkdir(parents=True, exist_ok=True)
+    added: list[str] = []
+    for filename, data in pending:
+        (upload_dir / filename).write_bytes(data)
+        added.append(f"/static/{folder}/{record.phieu_id}/{filename}")
+
+    final = kept + added
+    record.hinh_anh_minh_chung = json.dumps(final, ensure_ascii=False) if final else None
+    session.add(record)
+    try:
+        session.commit()
+    except Exception:
+        _delete_audit_note_files(added)
+        raise
+    _delete_audit_note_files([url for url in current if url not in kept])
+    return final
+
+
+def _require_visible_phieu(
+    request: Request, session: Session, phieu: AuditPhieuKiemTra | IaPhieuKiemTra | None,
+) -> None:
+    """403 unless the current user may work on the đơn vị that owns this phieu."""
+    bo_phan = session.get(AuditBoPhan, phieu.bo_phan_id) if phieu else None
+    visible_don_vi_ids = _audit_visible_don_vi_ids(_current_user(request), session)
+    if visible_don_vi_ids is not None and (not bo_phan or bo_phan.don_vi_id not in visible_don_vi_ids):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền cập nhật HĐKP của đơn vị này.")
 
 @app.get("/internal-audit/5s/hdkp", response_class=HTMLResponse)
 def five_s_hdkp(
@@ -1109,7 +1201,8 @@ def five_s_hdkp(
             COALESCE(h.tinh_trang, 'Chưa tiếp nhận')            AS tinh_trang,
             COALESCE(h.created_by, '')                          AS created_by,
             COALESCE(h.updated_by, '')                          AS updated_by,
-            h.updated_at                                        AS hdkp_updated_at
+            h.updated_at                                        AS hdkp_updated_at,
+            h.hinh_anh_minh_chung                               AS hinh_anh_minh_chung
         FROM audit_5s_chi_tiet_diem  cd
         JOIN audit_5s_phieu_kiem_tra p  ON p.id  = cd.phieu_id
         JOIN audit_5s_bo_phan        bp ON bp.id = p.bo_phan_id
@@ -1136,6 +1229,7 @@ def five_s_hdkp(
             "tieu_chi_noi_dung":  r["tieu_chi_noi_dung"],
             "ghi_chu":             r["ghi_chu"],
             "hinh_anh":            _audit_note_image_urls(r["hinh_anh"]),
+            "minh_chung":         _ia_note_image_urls(r["hinh_anh_minh_chung"]),
             "bien_ten":           r["bien_ten"] or "",
             "hanh_dong_kp":       r["hanh_dong_kp"],
             "nguoi_thuc_hien":    r["nguoi_thuc_hien"],
@@ -1413,6 +1507,23 @@ def upsert_hdkp(request: Request, payload: dict, session: Session = Depends(get_
     return {"ok": True}
 
 
+@app.post("/api/audit/5s/hdkp/{chi_tiet_id}/images", response_model=HdkpEvidenceResponse)
+async def update_hdkp_evidence(
+    request: Request,
+    chi_tiet_id: int,
+    keep_images: str = Form(default="[]"),
+    images: list[UploadFile] | None = File(default=None),
+    session: Session = Depends(get_session),
+) -> HdkpEvidenceResponse:
+    """Save evidence photos. The modal PATCHes the HĐKP first, so the record and its audit trail exist."""
+    record = session.exec(select(AuditHdkp).where(AuditHdkp.chi_tiet_diem_id == chi_tiet_id)).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Cần lưu HĐKP trước khi thêm ảnh minh chứng.")
+    _require_visible_phieu(request, session, session.get(AuditPhieuKiemTra, record.phieu_id))
+    urls = await _update_hdkp_evidence(session, record, "audit_notes", keep_images, images or [])
+    return HdkpEvidenceResponse(chi_tiet_id=chi_tiet_id, hinh_anh_minh_chung=urls)
+
+
 @app.patch("/api/audit/5s/hdkp/score")
 def update_hdkp_score(request: Request, payload: dict, session: Session = Depends(get_session)):
     """Update a zero-score detail after re-alignment so it leaves the HDKP queue."""
@@ -1581,7 +1692,8 @@ def five_s_settings(
                 "loai": lv.loai, "icon": lv.icon or "checklist",
                 "biens": [],
                 "criteria": [
-                    {"id": tc.id, "noi_dung": tc.noi_dung, "active": tc.active,
+                    {"id": tc.id, "noi_dung": tc.noi_dung, "huong_dan": tc.huong_dan or "",
+                     "active": tc.active,
                      "assigned_count": len(tc_to_bp.get(tc.id, []))}
                     for tc in all_tc
                 ],
@@ -1674,9 +1786,12 @@ async def update_tieu_chi_text(
     if not tc:
         raise HTTPException(status_code=404)
     tc.noi_dung = noi_dung
+    if "huong_dan" in data:
+        # Empty string (not NULL) so the startup backfill does not refill guidance an admin cleared.
+        tc.huong_dan = "\n".join(_huong_dan_items(data.get("huong_dan")))
     session.add(tc)
     session.commit()
-    return {"id": tc_id, "noi_dung": tc.noi_dung}
+    return {"id": tc_id, "noi_dung": tc.noi_dung, "huong_dan": tc.huong_dan or ""}
 
 
 @app.post("/api/audit/5s/linh-vuc/{lv_id}/tieu-chi")
@@ -1700,11 +1815,15 @@ async def add_tieu_chi(
         .order_by(AuditTieuChi.so_thu_tu.desc())
     ).first()
     next_stt = (last.so_thu_tu + 1) if last else 1
-    tc = AuditTieuChi(linh_vuc_id=lv_id, so_thu_tu=next_stt, noi_dung=noi_dung, active=True)
+    huong_dan = "\n".join(_huong_dan_items(data.get("huong_dan")))
+    tc = AuditTieuChi(
+        linh_vuc_id=lv_id, so_thu_tu=next_stt, noi_dung=noi_dung, huong_dan=huong_dan, active=True,
+    )
     session.add(tc)
     session.commit()
     session.refresh(tc)
-    return {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung, "active": True}
+    return {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung,
+            "huong_dan": tc.huong_dan or "", "active": True}
 
 
 @app.post("/api/audit/5s/tieu-chi/{tc_id}/ap-dung/{bp_id}")
@@ -1898,6 +2017,18 @@ def _bien_preview_url(bien_id: int) -> str:
     return f"/static/bien_preview/bien_{bien_id:02d}.png?v={version}"
 
 
+def _huong_dan_items(huong_dan: object) -> list[str]:
+    """Split stored guidance (one item per line) into display bullets."""
+    if not isinstance(huong_dan, str):
+        return []
+    items: list[str] = []
+    for line in huong_dan.splitlines():
+        line = line.strip().lstrip("-•").strip()
+        if line:
+            items.append(line)
+    return items
+
+
 def _build_checklist_sections(bo_phan_id: int, loai: str, session: Session) -> list[dict]:
     """Return sections with their applicable criteria for a given bo_phan and loai."""
     loai_filter: list[str] = []
@@ -1931,7 +2062,11 @@ def _build_checklist_sections(bo_phan_id: int, loai: str, session: Session) -> l
         if not all_tc:
             continue
 
-        flat = [{"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung} for tc in all_tc]
+        flat = [
+            {"id": tc.id, "so_thu_tu": tc.so_thu_tu, "noi_dung": tc.noi_dung,
+             "huong_dan_items": _huong_dan_items(tc.huong_dan)}
+            for tc in all_tc
+        ]
 
         biens: list[dict] = []
         if lv.loai == "TRUC_QUAN":
@@ -2237,7 +2372,8 @@ def audit_result(
                 b = all_bien_map.get(tc.bien_id)
                 bien_ten = b.ten_goi if b else ""
             if diem_by_tc.get(tc.id, 0) == 0:
-                zero_items.append({"noi_dung": tc.noi_dung, "bien_ten": bien_ten})
+                zero_items.append({"noi_dung": tc.noi_dung, "bien_ten": bien_ten,
+                                   "huong_dan_items": _huong_dan_items(tc.huong_dan)})
             detail = detail_by_tc.get(tc.id)
             ghi_chu = (detail.ghi_chu or "").strip() if detail else ""
             hinh_anh = _audit_note_image_urls(detail.hinh_anh if detail else None)
@@ -2248,6 +2384,7 @@ def audit_result(
                     "loai": lv.loai,
                     "bien_ten": bien_ten,
                     "noi_dung": tc.noi_dung,
+                    "huong_dan_items": _huong_dan_items(tc.huong_dan),
                     "diem": diem_by_tc.get(tc.id),
                     "ghi_chu": ghi_chu,
                     "hinh_anh": hinh_anh,
@@ -2599,6 +2736,10 @@ async def ia_submit(
         session.add(chi_tiet)
     session.commit()
 
+    # Gửi email kết quả cho đơn vị ngay khi phiếu được lưu (chạy nền, không chặn người kiểm)
+    from app.audit_reminders import notify_ia_phieu_async
+    notify_ia_phieu_async(phieu.id)
+
     return RedirectResponse(url=f"/internal-audit/ia/result/{phieu.id}", status_code=303)
 
 
@@ -2663,6 +2804,7 @@ def ia_result(
                     "linh_vuc": lv.ten,
                     "bien_ten": bien_ten,
                     "noi_dung": tc.noi_dung,
+                    "huong_dan_items": _huong_dan_items(tc.huong_dan),
                     "so_loi": d.so_loi,
                     "mo_ta": d.mo_ta or "",
                     "hinh_anh": hinh_anh,
@@ -2760,7 +2902,8 @@ def ia_hdkp(
             COALESCE(h.tinh_trang, 'Chưa tiếp nhận')            AS tinh_trang,
             COALESCE(h.created_by, '')                          AS created_by,
             COALESCE(h.updated_by, '')                          AS updated_by,
-            h.updated_at                                        AS hdkp_updated_at
+            h.updated_at                                        AS hdkp_updated_at,
+            h.hinh_anh_minh_chung                               AS hinh_anh_minh_chung
         FROM ia_chi_tiet cd
         JOIN ia_phieu_kiem_tra p  ON p.id  = cd.phieu_id
         JOIN audit_5s_bo_phan  bp ON bp.id = p.bo_phan_id
@@ -2787,7 +2930,8 @@ def ia_hdkp(
             "tieu_chi_noi_dung":  r["tieu_chi_noi_dung"],
             "so_loi":             r["so_loi"] or 0,
             "ghi_chu":            r["ghi_chu"],
-            "hinh_anh":           _audit_note_image_urls(r["hinh_anh"]),
+            "hinh_anh":           _ia_note_image_urls(r["hinh_anh"]),
+            "minh_chung":         _ia_note_image_urls(r["hinh_anh_minh_chung"]),
             "bien_ten":           r["bien_ten"] or "",
             "hanh_dong_kp":       r["hanh_dong_kp"],
             "nguoi_thuc_hien":    r["nguoi_thuc_hien"],
@@ -2951,6 +3095,23 @@ def upsert_ia_hdkp(request: Request, payload: dict, session: Session = Depends(g
     return {"ok": True}
 
 
+@app.post("/api/ia/hdkp/{chi_tiet_id}/images", response_model=HdkpEvidenceResponse)
+async def update_ia_hdkp_evidence(
+    request: Request,
+    chi_tiet_id: int,
+    keep_images: str = Form(default="[]"),
+    images: list[UploadFile] | None = File(default=None),
+    session: Session = Depends(get_session),
+) -> HdkpEvidenceResponse:
+    """Save evidence photos. The modal PATCHes the HĐKP first, so the record and its audit trail exist."""
+    record = session.exec(select(IaCap).where(IaCap.chi_tiet_id == chi_tiet_id)).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Cần lưu HĐKP trước khi thêm ảnh minh chứng.")
+    _require_visible_phieu(request, session, session.get(IaPhieuKiemTra, record.phieu_id))
+    urls = await _update_hdkp_evidence(session, record, "ia_notes", keep_images, images or [])
+    return HdkpEvidenceResponse(chi_tiet_id=chi_tiet_id, hinh_anh_minh_chung=urls)
+
+
 @app.patch("/api/ia/hdkp/score")
 def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Depends(get_session)):
     """Update violation count or notes for an IA detail so it can leave or update the HDKP queue."""
@@ -2992,11 +3153,13 @@ def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Dep
     session.add(detail)
 
     # If new_violations == 0, remove the IaCap record
+    orphan_evidence: list[str] = []
     if new_violations == 0:
         cap = session.exec(
             select(IaCap).where(IaCap.chi_tiet_id == cid)
         ).first()
         if cap:
+            orphan_evidence = _ia_note_image_urls(cap.hinh_anh_minh_chung)
             session.delete(cap)
 
     # Recalculate tong_loi on IaPhieuKiemTra
@@ -3008,6 +3171,7 @@ def update_ia_hdkp_score(request: Request, payload: dict, session: Session = Dep
         session.add(phieu)
 
     session.commit()
+    _delete_audit_note_files(orphan_evidence)
     return {"ok": True}
 
 
@@ -3219,21 +3383,25 @@ def ingest_job_status(job_id: str, session: Session = Depends(get_session)) -> I
 def stats(
     year: int = Query(..., ge=2000, le=2100),
     month: int = Query(..., ge=1, le=12),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> StatsResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
-    stats_rows = month_stats(session, year=year, month=month, target_salary_vnd=settings.target_salary_vnd)
-    return StatsResponse(year=year, month=month, target_salary_vnd=settings.target_salary_vnd, stats=stats_rows)
+    stats_rows = month_stats(session, year=year, month=month, target_salary_vnd=target_vnd)
+    return StatsResponse(year=year, month=month, target_salary_vnd=target_vnd, stats=stats_rows)
 
 
 @app.get("/api/timeseries", response_model=TimeseriesResponse)
 def timeseries(
     year: int = Query(..., ge=2000, le=2100),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> TimeseriesResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
-    points = year_timeseries(session, year=year, target_salary_vnd=settings.target_salary_vnd)
-    return TimeseriesResponse(year=year, target_salary_vnd=settings.target_salary_vnd, points=points)
+    points = year_timeseries(session, year=year, target_salary_vnd=target_vnd)
+    return TimeseriesResponse(year=year, target_salary_vnd=target_vnd, points=points)
 
 
 @app.get("/api/insights", response_model=InsightsResponse)
@@ -3246,8 +3414,10 @@ def insights(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> InsightsResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3256,7 +3426,7 @@ def insights(
         session,
         year=year,
         month=month,
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         group_filter=group_name,
         co_so=co_so,
         don_vi=don_vi,
@@ -3267,7 +3437,7 @@ def insights(
     return InsightsResponse(
         year=year,
         month=month,
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         view=view,
         group_filter=group_name,
         by_group=by_group,
@@ -3485,8 +3655,10 @@ def below_target_count(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> BelowTargetCountResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3497,7 +3669,7 @@ def below_target_count(
         q = select(func.count(func.distinct(PayrollRow.manv))).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
         q = _apply_csv_in(q, PayrollRow.group_name, group_name)
@@ -3511,7 +3683,7 @@ def below_target_count(
             year=year,
             month=month,
             view="month",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             below_count=below,
         )
 
@@ -3521,7 +3693,7 @@ def below_target_count(
             PayrollRow.month.label("month"),
             func.count(func.distinct(PayrollRow.manv)).label("cnt"),
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     monthly = monthly.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     monthly = _apply_csv_in(monthly, PayrollRow.group_name, group_name)
@@ -3537,7 +3709,7 @@ def below_target_count(
         year=year,
         month=None,
         view="year_avg",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         below_count=below_total,
     )
 
@@ -3556,8 +3728,10 @@ def employees_below_target(
     hanging_only: bool = Query(False),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> EmployeeBelowTargetResponse:
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view in ("year_avg", "year_sum"):
         month = None
@@ -3572,7 +3746,7 @@ def employees_below_target(
         base = select(PayrollRow).where(
             PayrollRow.year == year,
             PayrollRow.month == month,
-            PayrollRow.metric_vnd < settings.target_salary_vnd,
+            PayrollRow.metric_vnd < target_vnd,
         )
         base = base.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
         base = _apply_hanging_only(base, hanging_only=hanging_only)
@@ -3598,7 +3772,7 @@ def employees_below_target(
             .where(
                 PayrollRow.year == year,
                 PayrollRow.month == month,
-                PayrollRow.metric_vnd < settings.target_salary_vnd,
+                PayrollRow.metric_vnd < target_vnd,
             )
         )
         q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
@@ -3630,7 +3804,7 @@ def employees_below_target(
             year=year,
             month=month,
             view="month",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             total=total,
             limit=limit,
             offset=offset,
@@ -3659,7 +3833,7 @@ def employees_below_target(
             grouped = grouped.where(~func.trim(PayrollRow.don_vi).in_(ex_dv))
         if ex_dep:
             grouped = grouped.where(~func.trim(PayrollRow.department).in_(ex_dep))
-        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < settings.target_salary_vnd)
+        grouped = grouped.group_by(PayrollRow.manv).having(func.avg(PayrollRow.metric_vnd) < target_vnd)
         subq = grouped.subquery()
         total = int(session.exec(select(func.count()).select_from(subq)).one() or 0)
         page = session.exec(
@@ -3683,7 +3857,7 @@ def employees_below_target(
             year=year,
             month=None,
             view="year_avg",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             total=total,
             limit=limit,
             offset=offset,
@@ -3700,7 +3874,7 @@ def employees_below_target(
             PayrollRow.month,
             PayrollRow.metric_vnd,
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     q = _apply_hanging_only(q, hanging_only=hanging_only)
@@ -3731,7 +3905,7 @@ def employees_below_target(
         year=year,
         month=None,
         view="year_sum",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         total=total,
         limit=limit,
         offset=offset,
@@ -3773,6 +3947,7 @@ def below_target_breakdown(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ) -> BelowTargetBreakdownResponse:
     """
@@ -3785,6 +3960,7 @@ def below_target_breakdown(
     - view=year_avg (month=None): average monthly distinct employees below target
     Sparkline always shows month-by-month counts within the selected year.
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
     if view == "year_avg":
         month = None
@@ -3801,7 +3977,7 @@ def below_target_breakdown(
             func.trim(PayrollRow.department).label("department"),
             func.count(func.distinct(PayrollRow.manv)).label("cnt"),
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
     )
     q = q.where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     q = _apply_hanging_only(q, hanging_only=hanging_only)
@@ -3820,7 +3996,7 @@ def below_target_breakdown(
             year=year,
             month=month,
             view=view if month is not None else "year_avg",
-            target_salary_vnd=settings.target_salary_vnd,
+            target_salary_vnd=target_vnd,
             mode="department" if don_vi else "don_vi",
             months=[],
             total=0,
@@ -3927,7 +4103,7 @@ def below_target_breakdown(
         year=year,
         month=month,
         view="month" if month is not None else "year_avg",
-        target_salary_vnd=settings.target_salary_vnd,
+        target_salary_vnd=target_vnd,
         mode=donut_mode,
         months=months,
         total=total,
@@ -4366,6 +4542,7 @@ def export_below_target_excel(
     don_vi: str | None = Query(None),
     department: str | None = Query(None),
     hanging_only: bool = Query(False),
+    target: int | None = Query(None, ge=1, le=1_000_000_000, description="Mục tiêu lương (VND); bỏ trống = mục tiêu đã lưu"),
     session: Session = Depends(get_session),
 ):
     """
@@ -4374,6 +4551,7 @@ def export_below_target_excel(
     - If month is provided: rows are employee-month for that month
     - If month is None: rows are employee-month across the whole year (sum-of-months view)
     """
+    target_vnd = _resolve_target(target)
     _ensure_no_active_ingest(session)
 
     dept_lc = func.lower(PayrollRow.department)
@@ -4386,7 +4564,7 @@ def export_below_target_excel(
             PayrollRow.month,
             PayrollRow.metric_vnd,
         )
-        .where(PayrollRow.year == year, PayrollRow.metric_vnd < settings.target_salary_vnd)
+        .where(PayrollRow.year == year, PayrollRow.metric_vnd < target_vnd)
         .where(~(dept_lc.like("%lãnh đạo%") | dept_lc.like("%lanh dao%")))
     )
     if month is not None:
@@ -4427,7 +4605,10 @@ def export_below_target_excel(
         )
 
     # Formatting
+    ws.sheet_view.showGridLines = False
     ws.freeze_panes = "A2"
+    if ws.max_row > 1:
+        ws.auto_filter.ref = f"A1:F{ws.max_row}"
     ws.column_dimensions["A"].width = 28
     ws.column_dimensions["B"].width = 14
     ws.column_dimensions["C"].width = 10

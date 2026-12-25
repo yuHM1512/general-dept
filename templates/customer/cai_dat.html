@@ -1,0 +1,306 @@
+{% extends "customer/_layout.html" %}
+{% block title %}Cài đặt phiếu khách hàng{% endblock %}
+{% block body %}
+{% set trang = "cai_dat" %}
+{% include "customer/_header.html" %}
+<main class="max-w-screen-xl mx-auto px-4 md:px-8 py-6 pb-16">
+  <h1 class="font-headline font-extrabold text-primary text-2xl md:text-3xl">Cài đặt</h1>
+  <p id="loi" role="alert" class="sticky top-2 z-20 bg-white rounded-xl shadow-md px-4 py-3 text-error font-medium mt-3 empty:hidden"></p>
+
+  <div class="grid lg:grid-cols-[2fr_1fr] gap-6 mt-6 items-start">
+    <div class="grid gap-6 min-w-0">
+    <section class="bg-white rounded-xl shadow-sm p-5 min-w-0">
+      <h2 class="font-headline font-bold text-lg">Người nhận email</h2>
+      <p class="text-muted text-sm mt-1">Mặc định: GĐ, PGĐ, SA của xí nghiệp phát sinh và KSHT P.TH.</p>
+      <div id="gui-email" class="mt-3 bg-surface-low rounded-lg"></div>
+      <div class="flex flex-wrap gap-3 mt-4">
+        <label><span class="block text-sm text-muted mb-1">Chủ đề</span><select id="chu-de" class="field !w-56 !py-2 !pr-10"></select></label>
+        <label><span class="block text-sm text-muted mb-1">Đơn vị phát sinh vấn đề</span><select id="don-vi" class="field !w-56 !py-2 !pr-10">{% for d in don_vi %}<option value="{{ d.ma }}">{{ d.ten }}</option>{% endfor %}</select></label>
+      </div>
+      <form id="them-email" class="mt-4 bg-surface-low rounded-lg p-3">
+        <p class="font-medium">Thêm email khác</p>
+        <p class="text-sm text-muted">Cho người chưa có trong danh sách. Người này chỉ nhận email của phiếu thuộc đơn vị và chủ đề được tick dưới đây.</p>
+        <div class="grid sm:grid-cols-3 gap-2 mt-2">
+          <input id="ten-nhan" class="field !py-2 min-w-0" maxlength="120" placeholder="Tên người nhận" aria-label="Tên người nhận" autocomplete="off" required />
+          <input id="email-nhan" type="email" class="field !py-2 min-w-0" maxlength="200" placeholder="Địa chỉ email" aria-label="Địa chỉ email" autocomplete="off" required />
+          <input id="chuc-vu-nhan" class="field !py-2 min-w-0" maxlength="120" placeholder="Chức vụ / nơi làm việc" aria-label="Chức vụ hoặc nơi làm việc, không bắt buộc" autocomplete="off" />
+        </div>
+        <fieldset class="mt-3"><legend class="text-sm font-medium">Nhận phiếu của đơn vị</legend><div id="gan-don-vi" class="flex flex-wrap gap-x-5 mt-1"></div></fieldset>
+        <fieldset class="mt-2"><legend class="text-sm font-medium">Thuộc chủ đề</legend><div id="gan-chu-de" class="flex flex-wrap gap-x-5 mt-1"></div></fieldset>
+        <button class="mt-3 w-full sm:w-auto bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-6 py-2">Thêm</button>
+      </form>
+      <p id="dem" class="text-sm font-medium mt-4" aria-live="polite"></p>
+      <div id="nguoi-nhan" class="mt-2 max-h-[65vh] overflow-y-auto"></div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm p-5 min-w-0">
+      <h2 class="font-headline font-bold text-lg">Khu vực / bộ phận theo đơn vị</h2>
+      <p class="text-muted text-sm mt-1">Mục được tick sẽ hiện trên phiếu khi khách chọn đơn vị đó. Bỏ tick để ẩn, phiếu cũ vẫn giữ nguyên. Chỉ xoá được mục chưa có phiếu. Tên tiếng Anh dùng chung cho các đơn vị có cùng tên khu vực.</p>
+      <label class="block mt-4"><span class="block text-sm text-muted mb-1">Đơn vị</span><select id="kv-don-vi" class="field !w-56 !py-2 !pr-10">{% for d in don_vi %}<option value="{{ d.ma }}">{{ d.ten }}</option>{% endfor %}</select></label>
+      <form id="them-khu-vuc" class="grid sm:grid-cols-[1fr_1fr_auto] gap-2 mt-3">
+        <input id="ten-khu-vuc" class="field !py-2 min-w-0" maxlength="60" placeholder="Tên khu vực / bộ phận" aria-label="Tên khu vực hoặc bộ phận mới" required />
+        <input id="ten-khu-vuc-en" lang="en" class="field !py-2 min-w-0" maxlength="60" placeholder="Tên tiếng Anh" aria-label="Tên tiếng Anh của khu vực mới" />
+        <button class="bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-4 py-2">Thêm</button>
+      </form>
+      <div id="ds-khu-vuc" class="mt-4 grid sm:grid-cols-2 gap-2 max-h-[65vh] overflow-y-auto"></div>
+    </section>
+    </div>
+
+    <div class="grid gap-6 min-w-0">
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <h2 class="font-headline font-bold text-lg">Danh mục chủ đề</h2>
+      <p class="text-muted text-sm mt-1">Chủ đề được tick sẽ hiện trên phiếu. Bỏ tick để ẩn, phiếu cũ vẫn giữ nguyên. Chỉ xoá được chủ đề chưa có phiếu.</p>
+      <form id="them-chu-de" class="grid gap-2 mt-4">
+        <input id="ten-chu-de" class="field !py-2 min-w-0" maxlength="30" placeholder="Tên chủ đề" aria-label="Tên chủ đề mới" required />
+        <div class="flex gap-2">
+          <input id="ten-chu-de-en" lang="en" class="field !py-2 min-w-0" maxlength="60" placeholder="Tên tiếng Anh" aria-label="Tên tiếng Anh của chủ đề mới" />
+          <button class="bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-4">Thêm</button>
+        </div>
+      </form>
+      <div id="ds-chu-de" class="mt-4 grid gap-2"></div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm p-5">
+      <h2 class="font-headline font-bold text-lg">Danh mục khách hàng</h2>
+      <p class="text-muted text-sm mt-1">Khách hàng được tick sẽ hiện trong danh sách chọn của phiếu. Xoá khỏi đây không ảnh hưởng phiếu đã gửi.</p>
+      <form id="them" class="flex gap-2 mt-4">
+        <input id="ten" class="field !py-2 min-w-0" maxlength="120" placeholder="Tên khách hàng" aria-label="Tên khách hàng mới" required />
+        <button class="bg-primary hover:bg-primary-container text-white font-bold rounded-xl px-4">Thêm</button>
+      </form>
+      <div id="khach-hang" class="mt-4"></div>
+    </section>
+    </div>
+  </div>
+</main>
+<script src="/static/customer.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function run(action) {
+  $('loi').textContent = '';
+  try { return await action(); } catch (error) { $('loi').textContent = error.message; return undefined; }
+}
+
+function checkRow(title, detail, checked, save) {
+  const label = document.createElement('label');
+  label.className = 'flex items-start gap-3 px-3 py-2 rounded-lg hover:bg-surface-low cursor-pointer';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = checked;
+  box.className = 'mt-1 rounded text-primary';
+  const text = document.createElement('span');
+  text.className = 'min-w-0';
+  const name = document.createElement('span');
+  name.className = 'block font-medium';
+  name.textContent = title;
+  text.append(name);
+  if (detail) {
+    const small = document.createElement('span');
+    small.className = 'block text-sm text-muted break-words';
+    small.textContent = detail;
+    text.append(small);
+  }
+  box.addEventListener('change', async () => {
+    box.disabled = true;
+    const ok = await run(() => save(box.checked));
+    box.disabled = false;
+    if (ok === undefined) box.checked = !box.checked;
+    count();
+  });
+  label.append(box, text);
+  return label;
+}
+
+function count() {
+  $('dem').textContent = `${$('nguoi-nhan').querySelectorAll('input:checked').length} người nhận email`;
+}
+
+// Ô tick chọn phạm vi khi thêm email khác
+function ganChips(box, items, isChecked) {
+  box.replaceChildren(...items.map(([value, text]) => {
+    const label = document.createElement('label');
+    label.className = 'flex items-center gap-2 py-1.5 cursor-pointer';
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';
+    tick.value = value;
+    tick.checked = isChecked(value);
+    tick.className = 'rounded text-primary';
+    label.append(tick, text);
+    return label;
+  }));
+}
+const ganGiaTri = id => [...$(id).querySelectorAll('input:checked')].map(box => box.value);
+function resetGan() {
+  ganChips($('gan-don-vi'), [...$('don-vi').options].map(o => [o.value, o.text]), ma => ma === $('don-vi').value);
+  ganChips($('gan-chu-de'), [...$('chu-de').options].map(o => [o.value, o.text]), () => true);
+}
+
+async function loadNguoiNhan() {
+  if (!$('chu-de').value) return;
+  const scope = { chu_de: $('chu-de').value, don_vi: $('don-vi').value };
+  const rows = await run(() => Customer.request('/api/customer/nguoi-nhan?' + new URLSearchParams(scope)));
+  if (!rows || scope.don_vi !== $('don-vi').value || scope.chu_de !== $('chu-de').value) return;
+  const groups = new Map();
+  rows.forEach(r => groups.set(r.don_vi, [...(groups.get(r.don_vi) || []), r]));
+  $('nguoi-nhan').replaceChildren(...[...groups].map(([donVi, people]) => {
+    const block = document.createElement('div');
+    const title = document.createElement('h3');
+    title.className = 'font-headline font-bold text-primary mt-4 mb-1 px-3';
+    title.textContent = donVi || 'Chưa có đơn vị';
+    block.append(title, ...people.map(p => {
+      const check = checkRow(
+        p.ho_ten || p.ma_nv, [p.chuc_vu, p.bo_phan, p.email].filter(Boolean).join(' · '), p.nhan,
+        async nhan => {
+          const saved = await Customer.request('/api/customer/nguoi-nhan', json('PUT', { ...scope, ma_nv: p.ma_nv, nhan }));
+          if (p.email_khac_id) loadNguoiNhan();      // cập nhật dòng "Đang nhận"
+          return saved;
+        });
+      if (p.email_khac_id) {
+        const scopeLine = document.createElement('span');
+        scopeLine.className = 'block text-sm text-primary-container';
+        scopeLine.textContent = p.dang_nhan ? `Đang nhận: ${p.dang_nhan}` : 'Chưa nhận ở đơn vị nào';
+        check.lastElementChild.append(scopeLine);
+      }
+      return p.email_khac_id ? rowWithRemove(check, p.ho_ten, `/api/customer/email-khac/${p.email_khac_id}`, loadNguoiNhan) : check;
+    }));
+    return block;
+  }));
+  count();
+}
+
+// Nút xoá phải bấm hai lần
+function removeButton(ten, url, reload) {
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'text-sm text-error font-medium px-3 py-2 rounded-lg hover:bg-surface-low whitespace-nowrap';
+  remove.textContent = 'Xoá';
+  remove.setAttribute('aria-label', `Xoá ${ten}`);
+  remove.addEventListener('blur', () => { remove.textContent = 'Xoá'; });
+  remove.addEventListener('click', async () => {
+    if (remove.textContent === 'Xoá') { remove.textContent = 'Bấm lần nữa'; return; }
+    if (await run(() => Customer.request(url, { method: 'DELETE' }))) reload();
+    else remove.textContent = 'Xoá';
+  });
+  return remove;
+}
+
+function rowWithRemove(check, ten, url, reload) {
+  const row = document.createElement('div');
+  row.className = 'flex items-center gap-1';
+  check.classList.add('flex-1', 'min-w-0', 'break-words');
+  row.append(check, removeButton(ten, url, reload));
+  return row;
+}
+
+// Một dòng chủ đề hoặc khu vực: tick ẩn/hiện, xoá, tên tiếng Anh tự lưu
+function danhMucRow(r, base, reload, onToggle = () => {}) {
+  const url = `${base}/${r.id}`;
+  const row = document.createElement('div');
+  row.className = 'bg-surface-low rounded-lg pb-2 min-w-0';
+  const check = checkRow(r.ten, '', r.active, async active => {
+    const saved = await Customer.request(url, json('PATCH', { active }));
+    onToggle(saved);
+    return saved;
+  });
+  const en = document.createElement('input');
+  en.className = 'field !py-1.5 !text-sm';
+  en.lang = 'en';
+  en.maxLength = 60;
+  en.value = r.ten_en;
+  en.placeholder = 'Tên tiếng Anh';
+  en.setAttribute('aria-label', `Tên tiếng Anh của ${r.ten}`);
+  const note = document.createElement('p');
+  note.className = 'text-sm text-secondary mt-1 empty:hidden';
+  note.setAttribute('role', 'status');
+  en.addEventListener('input', () => { note.textContent = ''; });
+  en.addEventListener('change', async () => {
+    const saved = await run(() => Customer.request(url, json('PATCH', { ten_en: en.value })));
+    if (saved) { en.value = saved.ten_en; note.textContent = 'Đã lưu'; }
+  });
+  const wrap = document.createElement('div');
+  wrap.className = 'px-3';
+  wrap.append(en, note);
+  row.append(rowWithRemove(check, r.ten, url, reload), wrap);
+  return row;
+}
+
+async function loadChuDe() {
+  const rows = await run(() => Customer.request('/api/customer/chu-de'));
+  if (!rows) return;
+  const select = $('chu-de'), before = select.value;
+  const label = r => r.active ? r.ten : `${r.ten} (đang ẩn)`;
+  select.replaceChildren(...rows.map(r => new Option(label(r), r.ten)));
+  if (rows.some(r => r.ten === before)) select.value = before;
+  resetGan();
+  if (select.value !== before) loadNguoiNhan();
+
+  $('ds-chu-de').replaceChildren(...rows.map(r => danhMucRow(r, '/api/customer/chu-de', loadChuDe, saved => {
+    [...select.options].find(o => o.value === r.ten).textContent = label(saved);
+    resetGan();
+  })));
+}
+
+async function loadKhuVuc() {
+  const donVi = $('kv-don-vi').value;
+  const rows = await run(() => Customer.request('/api/customer/khu-vuc?' + new URLSearchParams({ don_vi: donVi })));
+  if (!rows || donVi !== $('kv-don-vi').value) return;
+  $('ds-khu-vuc').replaceChildren(...rows.map(r => danhMucRow(r, '/api/customer/khu-vuc', loadKhuVuc)));
+}
+
+async function loadKhachHang() {
+  const rows = await run(() => Customer.request('/api/customer/khach-hang'));
+  if (!rows) return;
+  $('khach-hang').replaceChildren(...rows.map(r => {
+    const url = `/api/customer/khach-hang/${r.id}`;
+    return rowWithRemove(checkRow(r.ten, '', r.active,
+      active => Customer.request(url, json('PATCH', { active }))), r.ten, url, loadKhachHang);
+  }));
+}
+
+$('them').addEventListener('submit', async event => {
+  event.preventDefault();
+  const added = await run(() => Customer.request('/api/customer/khach-hang', json('POST', { ten: $('ten').value })));
+  if (added) { $('ten').value = ''; loadKhachHang(); }
+});
+$('them-email').addEventListener('submit', async event => {
+  event.preventDefault();
+  const body = {
+    ten: $('ten-nhan').value, email: $('email-nhan').value, chuc_vu: $('chuc-vu-nhan').value,
+    chu_de: ganGiaTri('gan-chu-de'), don_vi: ganGiaTri('gan-don-vi'),
+  };
+  if (await run(() => Customer.request('/api/customer/email-khac', json('POST', body)))) {
+    event.target.reset();
+    resetGan();
+    await loadNguoiNhan();
+    $('nguoi-nhan').scrollTop = 0;      // nhóm "Email khác" nằm đầu danh sách
+  }
+});
+$('them-khu-vuc').addEventListener('submit', async event => {
+  event.preventDefault();
+  const body = { don_vi: $('kv-don-vi').value, ten: $('ten-khu-vuc').value, ten_en: $('ten-khu-vuc-en').value };
+  if (await run(() => Customer.request('/api/customer/khu-vuc', json('POST', body)))) {
+    event.target.reset();
+    await loadKhuVuc();
+    if ($('kv-don-vi').value === body.don_vi) $('ds-khu-vuc').lastElementChild?.scrollIntoView({ block: 'nearest' });   // mục mới nằm cuối
+  }
+});
+$('don-vi').addEventListener('change', resetGan);
+$('kv-don-vi').addEventListener('change', loadKhuVuc);
+$('them-chu-de').addEventListener('submit', async event => {
+  event.preventDefault();
+  const body = { ten: $('ten-chu-de').value, ten_en: $('ten-chu-de-en').value };
+  if (await run(() => Customer.request('/api/customer/chu-de', json('POST', body)))) { event.target.reset(); loadChuDe(); }
+});
+['chu-de', 'don-vi'].forEach(id => $(id).addEventListener('change', loadNguoiNhan));
+async function loadCaiDat() {
+  const setting = await run(() => Customer.request('/api/customer/cai-dat'));
+  if (setting) $('gui-email').replaceChildren(checkRow('Gửi email khi có phiếu mới', 'Khi tắt, phiếu vẫn được lưu và hiện trên trang theo dõi.', setting.gui_email,
+    gui_email => Customer.request('/api/customer/cai-dat', json('PUT', { gui_email }))));
+}
+loadCaiDat();
+loadChuDe();      // xong thì tự tải người nhận của chủ đề đầu tiên
+loadKhuVuc();
+loadKhachHang();
+</script>
+{% endblock %}

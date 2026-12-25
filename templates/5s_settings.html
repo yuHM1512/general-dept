@@ -311,7 +311,12 @@ tailwind.config = {
         <div class="flex-1 min-w-0 mx-sm">
           <!-- View mode -->
           <div id="tc-view-{{ tc.id }}" class="flex items-start gap-xs">
-            <p class="flex-1 text-[14px] leading-snug text-on-surface {% if not tc.active %}opacity-40 line-through decoration-outline/60{% endif %}" id="tc-text-{{ tc.id }}">{{ tc.noi_dung }}</p>
+            <div class="flex-1 min-w-0">
+              <p class="text-[14px] leading-snug text-on-surface {% if not tc.active %}opacity-40 line-through decoration-outline/60{% endif %}" id="tc-text-{{ tc.id }}">{{ tc.noi_dung }}</p>
+              <ul id="tc-hd-view-{{ tc.id }}" class="{% if not tc.active %}opacity-40 {% endif %}mt-xs space-y-[2px] text-[12px] leading-snug text-on-surface-variant" data-raw="{{ tc.huong_dan | e }}">
+                {% for line in tc.huong_dan.splitlines() if line.strip() %}<li>• {{ line.strip() }}</li>{% endfor %}
+              </ul>
+            </div>
             <button onclick="startEdit({{ tc.id }})" title="Chỉnh sửa nội dung"
               class="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-surface-container-high rounded-lg text-on-surface-variant hover:text-primary">
               <span class="msym material-symbols-outlined text-[16px]">edit</span>
@@ -322,6 +327,10 @@ tailwind.config = {
             <textarea id="tc-textarea-{{ tc.id }}"
               class="w-full bg-surface-container-low rounded-lg px-sm py-xs text-[14px] leading-snug text-on-surface border-2 border-primary/30 focus:border-primary outline-none"
               rows="3">{{ tc.noi_dung }}</textarea>
+            <label for="tc-hd-textarea-{{ tc.id }}" class="block mt-xs mb-[2px] text-[11px] font-semibold text-on-surface-variant">Yêu cầu chi tiết (mỗi dòng 1 ý, không bắt buộc)</label>
+            <textarea id="tc-hd-textarea-{{ tc.id }}"
+              class="w-full bg-surface-container-low rounded-lg px-sm py-xs text-[13px] leading-snug text-on-surface border-2 border-primary/20 focus:border-primary outline-none"
+              rows="3">{{ tc.huong_dan }}</textarea>
             <div class="flex gap-xs mt-xs">
               <button onclick="saveEdit({{ tc.id }})"
                 class="px-md py-xs bg-primary text-white rounded-full text-[12px] font-bold hover:bg-primary-container transition-colors">Lưu</button>
@@ -826,6 +835,8 @@ function toggleCriteria(tcId, checkbox) {
   const textEl = document.getElementById('tc-text-' + tcId);
   if (active) textEl.classList.remove('opacity-40', 'line-through', 'decoration-outline/60');
   else        textEl.classList.add('opacity-40', 'line-through', 'decoration-outline/60');
+  const hdView = document.getElementById('tc-hd-view-' + tcId);
+  if (hdView) hdView.classList.toggle('opacity-40', !active);
 
   fetch('/api/audit/5s/tieu-chi/' + tcId + '/toggle', { method: 'POST' })
     .then(r => { if (!r.ok) throw new Error(); return r.json(); })
@@ -851,6 +862,9 @@ function startEdit(tcId) {
 function cancelEdit(tcId) {
   const ta = document.getElementById('tc-textarea-' + tcId);
   ta.value = document.getElementById('tc-text-' + tcId).textContent;
+  const hdTa = document.getElementById('tc-hd-textarea-' + tcId);
+  const hdView = document.getElementById('tc-hd-view-' + tcId);
+  if (hdTa && hdView) hdTa.value = hdView.dataset.raw || '';
   document.getElementById('tc-edit-' + tcId).classList.add('hidden');
   document.getElementById('tc-view-' + tcId).classList.remove('hidden');
 }
@@ -858,18 +872,29 @@ function saveEdit(tcId) {
   const ta = document.getElementById('tc-textarea-' + tcId);
   const noi_dung = ta.value.trim();
   if (!noi_dung) { showToast('Nội dung không được để trống'); return; }
+  const payload = {noi_dung};
+  const hdTa = document.getElementById('tc-hd-textarea-' + tcId);
+  if (hdTa) payload.huong_dan = hdTa.value;   // only 5S criteria have guidance
   fetch('/api/audit/5s/tieu-chi/' + tcId, {
     method: 'PUT',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({noi_dung}),
+    body: JSON.stringify(payload),
   })
     .then(r => { if (!r.ok) throw new Error(); return r.json(); })
     .then(data => {
       document.getElementById('tc-text-' + tcId).textContent = data.noi_dung;
+      if (hdTa) renderHuongDanView(tcId, data.huong_dan || '');
       cancelEdit(tcId);
       showToast('Đã lưu nội dung');
     })
     .catch(() => showToast('Lỗi, thử lại sau'));
+}
+function renderHuongDanView(tcId, raw) {
+  const view = document.getElementById('tc-hd-view-' + tcId);
+  if (!view) return;
+  view.dataset.raw = raw;
+  view.innerHTML = raw.split('\n').map(l => l.trim()).filter(Boolean)
+    .map(l => `<li>• ${escHtml(l)}</li>`).join('');
 }
 function autoResize(ta) {
   ta.style.height = 'auto';
@@ -924,7 +949,10 @@ function appendCriterionRow(lvId, tc) {
     <span class="shrink-0 mt-0.5 w-6 h-6 rounded-full bg-surface-container flex items-center justify-center font-label-md text-[11px] text-on-surface-variant font-bold">${idx}</span>
     <div class="flex-1 min-w-0 mx-sm">
       <div id="tc-view-${tc.id}" class="flex items-start gap-xs">
-        <p class="flex-1 text-[14px] leading-snug text-on-surface" id="tc-text-${tc.id}">${escHtml(tc.noi_dung)}</p>
+        <div class="flex-1 min-w-0">
+          <p class="text-[14px] leading-snug text-on-surface" id="tc-text-${tc.id}">${escHtml(tc.noi_dung)}</p>
+          <ul id="tc-hd-view-${tc.id}" class="mt-xs space-y-[2px] text-[12px] leading-snug text-on-surface-variant" data-raw=""></ul>
+        </div>
         <button onclick="startEdit(${tc.id})" title="Chỉnh sửa nội dung"
           class="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-surface-container-high rounded-lg text-on-surface-variant hover:text-primary">
           <span class="msym material-symbols-outlined text-[16px]">edit</span>
@@ -932,6 +960,8 @@ function appendCriterionRow(lvId, tc) {
       </div>
       <div id="tc-edit-${tc.id}" class="hidden">
         <textarea id="tc-textarea-${tc.id}" class="w-full bg-surface-container-low rounded-lg px-sm py-xs text-[14px] leading-snug text-on-surface border-2 border-primary/30 focus:border-primary outline-none" rows="3">${escHtml(tc.noi_dung)}</textarea>
+        <label for="tc-hd-textarea-${tc.id}" class="block mt-xs mb-[2px] text-[11px] font-semibold text-on-surface-variant">Yêu cầu chi tiết (mỗi dòng 1 ý, không bắt buộc)</label>
+        <textarea id="tc-hd-textarea-${tc.id}" class="w-full bg-surface-container-low rounded-lg px-sm py-xs text-[13px] leading-snug text-on-surface border-2 border-primary/20 focus:border-primary outline-none" rows="3"></textarea>
         <div class="flex gap-xs mt-xs">
           <button onclick="saveEdit(${tc.id})" class="px-md py-xs bg-primary text-white rounded-full text-[12px] font-bold hover:bg-primary-container transition-colors">Lưu</button>
           <button onclick="cancelEdit(${tc.id})" class="px-md py-xs bg-surface-container text-on-surface-variant rounded-full text-[12px] font-medium hover:bg-surface-container-high transition-colors">Hủy</button>

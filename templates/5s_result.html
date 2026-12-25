@@ -1,3 +1,4 @@
+{% from "_5s_macros.html" import huong_dan_list, huong_dan_details -%}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -171,9 +172,12 @@ tailwind.config = {
                 {% for item in sect.zero_items %}
                 <div class="flex items-start gap-xs">
                   <span class="shrink-0 mt-[5px] w-1.5 h-1.5 rounded-full" style="background:#CE2525"></span>
-                  <p class="text-[12px] leading-snug text-on-surface">
-                    {% if item.bien_ten %}<span class="font-semibold" style="color:#00312a">{{ item.bien_ten }}</span> — {% endif %}{{ item.noi_dung }}
-                  </p>
+                  <div class="min-w-0">
+                    <p class="text-[12px] leading-snug text-on-surface">
+                      {% if item.bien_ten %}<span class="font-semibold" style="color:#00312a">{{ item.bien_ten }}</span> — {% endif %}{{ item.noi_dung }}
+                    </p>
+                    {{ huong_dan_details(item.huong_dan_items) }}
+                  </div>
                 </div>
                 {% endfor %}
               </div>
@@ -238,6 +242,7 @@ tailwind.config = {
             <p class="font-semibold text-[13px] mb-xs" style="color:#00312a">{{ item.bien_ten }}</p>
             {% endif %}
             <p class="text-[13px] leading-relaxed text-on-surface">{{ item.noi_dung }}</p>
+            {{ huong_dan_details(item.huong_dan_items) }}
           </div>
 
           <div id="note-display-{{ item.chi_tiet_id }}" class="min-w-0">
